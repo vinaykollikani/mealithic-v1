@@ -1,0 +1,27 @@
+{
+  "name": "backend",
+  "version": "1.0.0",
+  "description": "Mealithic backend API",
+  "main": "src/app.js",
+  "scripts": {
+    "start": "node src/app.js",
+    "dev":   "nodemon src/app.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@google/generative-ai":  "^0.24.1",
+    "@supabase/supabase-js":  "^2.103.2",
+    "axios":                  "^1.15.0",
+    "cors":                   "^2.8.6",
+    "dotenv":                 "^17.4.2",
+    "express":                "^5.2.1",
+    "express-rate-limit":     "^7.5.0",
+    "express-validator":      "^7.3.2"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
+  }
+}

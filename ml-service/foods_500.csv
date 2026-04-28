@@ -1,0 +1,501 @@
+food_id,name,category,diet_style,cuisine,calories,protein_g,carbs_g,fat_g,fiber_g,sugar_g,sodium_mg,ingredients,image_url,created_at
+1,paneer curry home style,protein,veg,global,155,6.3,9.4,10.3,8.5,6.6,92.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.775963
+2,lauki sabzi,vegetable,veg,indian_south,300,8.5,42.6,10.7,1.6,13.3,186.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776080
+3,quinoa light,staple,vegan,indian_north,278,11.8,47.9,4.4,6.5,11.9,187.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776086
+4,apple home style,snack,vegan,global,444,24.2,46.2,18.1,5.1,10.2,114.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776090
+5,cucumber salad home style,side,vegan,indian_regional,325,18.9,49.6,5.7,1.3,3.8,34.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776093
+6,moong dal,protein,veg,indian_north,292,6.5,12.5,24.1,6.1,14.5,95.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776096
+7,chana dal spiced,protein,veg,indian_regional,116,8.9,7.9,5.5,8.1,7.3,142.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776099
+8,apple deluxe,snack,vegan,global,176,4.2,33.1,3.0,7.4,10.1,54.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776102
+9,palak sabzi deluxe,vegetable,veg,indian_regional,220,9.7,39.1,2.8,2.0,6.8,148.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776105
+10,lauki sabzi light,vegetable,veg,indian_regional,301,23.1,35.3,7.5,6.8,11.8,157.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776108
+11,oats porridge deluxe,breakfast,vegan,indian_regional,445,14.4,59.0,16.9,9.1,7.8,21.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776111
+12,lauki sabzi,vegetable,veg,indian_north,380,16.6,33.1,20.2,3.0,14.4,83.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776113
+13,curd,side,veg,indian_north,340,17.9,14.9,23.3,7.2,7.2,119.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776116
+14,banana spiced,snack,vegan,indian_north,395,22.8,40.7,15.7,3.9,4.9,72.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776119
+15,bhindi fry deluxe,vegetable,veg,indian_north,398,16.1,35.1,21.5,5.3,13.3,183.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776123
+16,grilled chicken spiced,protein,non_veg,indian_regional,360,21.6,22.0,20.7,3.0,8.1,93.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776126
+17,oats porridge,breakfast,vegan,indian_regional,144,10.6,21.9,1.6,9.4,1.8,199.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776129
+18,paneer curry light,protein,veg,indian_north,324,23.0,24.8,14.8,4.4,9.8,42.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776132
+19,roasted chana,snack,vegan,indian_south,152,8.8,13.7,6.9,1.1,2.2,88.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776135
+20,grilled chicken,protein,non_veg,global,164,20.2,14.8,2.7,9.6,14.3,71.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776138
+21,curd,side,veg,global,347,9.4,23.9,23.8,5.3,5.8,122.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776140
+22,chana dal home style,protein,veg,global,165,15.4,20.3,2.5,5.2,6.7,143.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776143
+23,roti home style,staple,veg,indian_south,334,13.8,25.3,19.8,7.7,14.8,168.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776146
+24,idli light,breakfast,veg,global,343,6.5,35.3,19.6,1.6,13.2,149.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776150
+25,lauki sabzi home style,vegetable,veg,indian_south,415,16.4,39.5,21.3,2.2,1.5,134.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776153
+26,chana dal deluxe,protein,veg,indian_north,336,17.2,16.3,22.5,7.4,4.9,68.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776155
+27,egg curry,protein,non_veg,indian_regional,308,1.7,42.3,14.7,5.5,4.5,60.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776158
+28,white rice light,staple,veg,global,288,23.5,14.9,15.0,5.3,7.9,100.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776161
+29,roasted chana home style,snack,vegan,global,379,17.1,55.2,10.0,5.4,5.0,85.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776163
+30,bhindi fry,vegetable,veg,indian_north,293,20.4,22.7,13.4,4.4,14.7,6.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776166
+31,bhindi fry deluxe,vegetable,veg,indian_south,428,2.0,50.0,24.5,9.0,3.8,193.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776169
+32,oats porridge light,breakfast,vegan,indian_south,313,20.7,24.8,14.6,4.3,10.9,68.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776171
+33,paneer curry deluxe,protein,veg,global,344,16.4,39.2,13.6,4.2,14.8,192.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776174
+34,palak sabzi,vegetable,veg,indian_north,369,19.3,54.6,8.2,4.1,11.6,78.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776177
+35,roti,staple,veg,indian_regional,395,7.3,54.0,16.7,6.1,8.5,120.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776180
+36,mixed veg curry light,vegetable,veg,indian_regional,155,14.6,21.4,1.3,5.3,8.3,168.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776182
+37,palak sabzi,vegetable,veg,indian_south,350,21.5,21.7,19.7,2.6,3.6,61.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776185
+38,palak sabzi spiced,vegetable,veg,indian_regional,276,24.2,10.5,15.3,6.4,3.9,166.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776188
+39,curd,side,veg,indian_regional,311,18.0,34.8,11.1,5.4,9.4,45.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776191
+40,poha deluxe,breakfast,veg,indian_north,358,10.6,38.8,17.9,9.6,12.3,144.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776193
+41,roti,staple,veg,global,261,10.5,48.6,2.8,7.2,13.0,157.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776196
+42,paneer curry spiced,protein,veg,global,377,20.8,57.5,7.1,1.5,13.8,16.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776199
+43,bhindi fry light,vegetable,veg,indian_south,200,23.0,11.5,6.9,5.7,3.4,9.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776202
+44,white rice deluxe,staple,veg,global,413,12.0,40.4,22.7,3.6,4.3,35.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776204
+45,lauki sabzi deluxe,vegetable,veg,global,333,9.6,58.1,7.0,8.0,12.7,135.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776207
+46,apple deluxe,snack,vegan,indian_regional,222,4.2,23.3,12.5,6.3,4.6,90.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776210
+47,almonds home style,snack,vegan,global,242,14.5,25.4,9.2,9.5,1.4,102.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776212
+48,cucumber salad spiced,side,vegan,indian_north,147,8.5,5.9,10.0,6.4,11.6,122.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776215
+49,grilled chicken home style,protein,non_veg,indian_north,235,4.6,25.3,12.9,1.3,9.7,74.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776218
+50,quinoa spiced,staple,vegan,global,291,5.8,25.1,18.6,2.0,1.3,28.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776220
+51,idli deluxe,breakfast,veg,indian_south,288,17.2,12.1,19.0,9.8,6.0,79.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776223
+52,brown rice,staple,veg,indian_south,476,6.0,57.3,24.8,6.5,4.5,165.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776226
+53,white rice deluxe,staple,veg,indian_regional,204,3.3,42.6,2.3,7.9,4.4,196.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776229
+54,roasted chana,snack,vegan,global,342,1.3,59.9,10.8,7.2,10.5,52.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776231
+55,rajma spiced,protein,veg,global,403,16.7,56.9,12.1,2.1,9.5,64.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776234
+56,quinoa,staple,vegan,indian_north,212,14.7,12.2,11.6,9.9,6.1,107.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776237
+57,cucumber salad,side,vegan,indian_regional,170,7.6,16.1,8.4,8.1,5.6,127.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776240
+58,paneer curry home style,protein,veg,indian_south,270,1.1,55.7,4.8,9.3,6.8,37.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776242
+59,quinoa deluxe,staple,vegan,global,279,12.5,9.4,21.3,2.6,11.6,76.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776245
+60,egg curry spiced,protein,non_veg,indian_north,375,11.6,53.5,12.8,3.6,6.5,90.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776247
+61,bhindi fry light,vegetable,veg,indian_regional,505,15.0,56.9,24.2,6.0,7.7,161.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776250
+62,egg curry,protein,non_veg,indian_north,177,11.1,6.6,11.9,4.5,1.5,189.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776253
+63,lauki sabzi light,vegetable,veg,global,315,14.3,54.0,4.7,6.1,6.8,71.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776255
+64,roasted chana deluxe,snack,vegan,global,177,1.8,25.8,7.4,8.4,14.4,115.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776258
+65,grilled chicken light,protein,non_veg,indian_regional,123,1.1,24.3,2.4,8.5,2.8,177.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776261
+66,roasted chana light,snack,vegan,indian_south,358,11.7,32.3,20.3,7.3,8.7,168.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776264
+67,oats porridge spiced,breakfast,vegan,indian_south,298,1.6,40.3,14.5,8.3,6.0,35.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776266
+68,lauki sabzi light,vegetable,veg,indian_south,401,21.2,41.9,16.6,8.7,7.9,13.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776269
+69,mixed veg curry,vegetable,veg,indian_north,63,1.3,8.5,2.7,6.3,10.5,97.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776272
+70,roti,staple,veg,indian_north,344,17.1,22.4,20.7,2.1,2.8,162.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776274
+71,egg curry deluxe,protein,non_veg,indian_regional,309,14.1,39.3,10.7,2.2,11.5,90.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776277
+72,palak sabzi,vegetable,veg,global,275,1.3,51.1,7.3,5.2,13.0,110.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776280
+73,brown rice light,staple,veg,global,345,20.5,31.9,15.1,1.6,6.0,127.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776284
+74,idli home style,breakfast,veg,indian_south,303,4.5,26.2,20.1,1.3,9.7,198.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776286
+75,roasted chana spiced,snack,vegan,indian_regional,488,22.3,59.3,18.0,2.7,11.0,177.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776289
+76,palak sabzi light,vegetable,veg,indian_south,229,24.8,9.5,10.3,6.0,4.5,42.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776292
+77,brown rice light,staple,veg,indian_regional,341,21.6,56.7,3.1,3.7,7.3,13.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776294
+78,palak sabzi,vegetable,veg,indian_south,356,5.0,39.0,20.1,5.9,11.5,135.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776298
+79,dosa,breakfast,veg,indian_regional,483,20.0,48.4,23.3,2.6,13.5,119.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776300
+80,idli,breakfast,veg,global,448,17.0,43.8,22.8,7.5,15.0,21.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776303
+81,quinoa home style,staple,vegan,indian_regional,299,5.0,21.1,21.7,2.0,6.2,77.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776306
+82,oats porridge light,breakfast,vegan,global,363,14.4,33.3,19.2,4.7,8.4,39.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776308
+83,brown rice deluxe,staple,veg,indian_south,280,9.0,52.0,4.1,9.5,1.2,138.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776311
+84,white rice spiced,staple,veg,indian_north,126,20.1,8.3,1.4,3.3,10.9,136.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776313
+85,paneer curry spiced,protein,veg,global,182,17.5,19.4,3.9,1.4,8.0,178.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776316
+86,palak sabzi,vegetable,veg,indian_south,247,12.0,18.8,13.8,9.1,4.7,152.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776319
+87,chana dal spiced,protein,veg,indian_regional,260,13.3,34.7,7.6,9.7,3.4,104.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776322
+88,brown rice deluxe,staple,veg,indian_regional,294,9.2,10.8,23.8,4.8,7.9,112.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776324
+89,idli spiced,breakfast,veg,indian_north,375,14.8,41.8,16.6,2.5,13.4,199.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776327
+90,banana light,snack,vegan,indian_regional,277,9.8,9.9,22.1,7.8,5.7,190.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776329
+91,roasted chana home style,snack,vegan,indian_north,333,6.4,48.3,12.7,4.4,13.2,178.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776332
+92,curd home style,side,veg,indian_regional,388,1.6,51.8,19.4,8.0,8.9,115.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776335
+93,rajma light,protein,veg,indian_south,157,3.9,27.8,3.4,2.4,7.8,155.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776337
+94,roti deluxe,staple,veg,indian_regional,191,10.9,24.2,5.7,4.0,13.6,31.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776340
+95,palak sabzi home style,vegetable,veg,indian_south,234,3.9,9.7,20.0,2.0,6.6,122.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776343
+96,apple home style,snack,vegan,indian_north,439,22.3,58.5,12.9,3.0,9.7,94.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776346
+97,lauki sabzi deluxe,vegetable,veg,indian_south,246,2.8,22.5,16.1,3.5,14.4,83.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776348
+98,grilled chicken spiced,protein,non_veg,indian_regional,479,14.6,56.5,21.7,3.6,11.5,69.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776351
+99,moong dal home style,protein,veg,indian_north,330,20.8,53.6,3.7,3.5,9.4,185.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776355
+100,quinoa,staple,vegan,indian_south,462,15.0,45.1,24.7,7.8,5.9,85.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776357
+101,lauki sabzi,vegetable,veg,indian_north,57,5.8,5.9,1.2,3.9,8.5,155.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776360
+102,idli home style,breakfast,veg,indian_south,150,4.3,18.6,6.5,1.0,7.2,155.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776363
+103,bhindi fry spiced,vegetable,veg,indian_regional,174,6.1,20.6,7.5,7.1,6.2,70.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776366
+104,almonds home style,snack,vegan,indian_south,324,10.1,25.8,20.1,6.3,14.8,62.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776368
+105,dosa deluxe,breakfast,veg,indian_regional,375,24.3,56.6,5.8,6.0,10.5,68.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776371
+106,cucumber salad deluxe,side,vegan,indian_north,288,1.3,57.4,6.0,8.4,10.3,40.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776374
+107,banana spiced,snack,vegan,global,447,22.0,55.1,15.5,4.4,5.7,143.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776376
+108,poha,breakfast,veg,indian_south,345,4.9,32.9,21.6,1.0,1.5,94.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776379
+109,poha light,breakfast,veg,indian_regional,400,9.3,55.0,15.9,7.8,1.7,176.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776381
+110,bhindi fry deluxe,vegetable,veg,indian_north,429,22.0,54.2,13.9,1.7,9.5,8.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776384
+111,quinoa deluxe,staple,vegan,indian_north,251,2.7,22.7,16.7,7.8,2.6,96.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776387
+112,banana,snack,vegan,global,386,23.1,34.5,17.3,3.4,11.4,85.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776390
+113,poha home style,breakfast,veg,indian_north,127,17.7,7.0,3.2,3.6,12.9,166.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776393
+114,roasted chana,snack,vegan,indian_regional,272,9.0,13.7,20.2,2.5,13.9,18.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776395
+115,bhindi fry light,vegetable,veg,indian_north,327,8.9,58.0,6.6,7.2,8.8,48.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776398
+116,almonds spiced,snack,vegan,indian_north,307,19.5,45.1,5.4,5.8,3.3,199.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776401
+117,almonds,snack,vegan,indian_north,472,4.6,58.1,24.6,7.0,9.7,153.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776403
+118,dosa,breakfast,veg,indian_regional,307,3.4,37.0,16.2,9.1,4.4,92.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776406
+119,dosa light,breakfast,veg,indian_south,72,1.0,10.7,2.9,9.3,1.1,72.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776409
+120,roti,staple,veg,indian_regional,284,21.6,21.5,12.5,2.8,6.4,79.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776411
+121,paneer curry,protein,veg,indian_south,480,18.8,46.3,24.5,3.6,2.5,58.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776414
+122,palak sabzi deluxe,vegetable,veg,indian_south,368,10.7,54.9,11.8,4.8,13.6,60.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776417
+123,apple,snack,vegan,indian_north,211,4.4,15.5,14.7,6.0,7.3,128.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776419
+124,poha,breakfast,veg,global,281,19.6,44.0,3.0,4.7,13.7,25.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776422
+125,curd home style,side,veg,indian_north,394,21.2,25.5,23.1,8.3,9.5,165.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776425
+126,palak sabzi deluxe,vegetable,veg,indian_north,245,2.3,8.8,22.3,1.3,3.5,143.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776427
+127,banana,snack,vegan,indian_north,343,7.7,50.5,12.3,6.6,4.3,13.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776430
+128,quinoa deluxe,staple,vegan,indian_south,263,7.2,19.6,17.4,2.3,7.4,193.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776433
+129,banana light,snack,vegan,indian_north,468,17.9,52.2,20.9,5.4,9.2,35.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776435
+130,grilled chicken spiced,protein,non_veg,indian_regional,140,10.4,20.7,1.8,2.4,13.5,35.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776438
+131,brown rice spiced,staple,veg,indian_south,362,22.4,16.2,23.1,6.1,14.2,126.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776441
+132,roasted chana deluxe,snack,vegan,global,208,2.1,16.1,15.1,2.7,13.3,58.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776444
+133,banana deluxe,snack,vegan,indian_south,291,10.9,51.1,4.8,4.5,6.9,122.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776446
+134,chana dal light,protein,veg,indian_north,398,4.3,49.8,20.2,4.1,14.8,174.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776449
+135,roti home style,staple,veg,global,277,12.6,38.9,7.9,7.8,14.9,89.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776452
+136,quinoa,staple,vegan,global,240,4.8,47.2,3.6,3.5,3.8,8.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776454
+137,roti spiced,staple,veg,indian_south,418,21.4,43.0,17.9,2.7,9.6,112.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776457
+138,grilled chicken spiced,protein,non_veg,indian_regional,246,2.0,50.8,3.9,4.1,1.2,92.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776460
+139,roti home style,staple,veg,indian_north,360,23.5,53.9,5.6,4.1,3.5,8.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776462
+140,dosa,breakfast,veg,indian_north,193,5.6,16.6,11.6,8.6,9.4,154.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776465
+141,mixed veg curry home style,vegetable,veg,indian_regional,406,13.6,54.8,14.8,2.8,13.4,20.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776468
+142,grilled chicken spiced,protein,non_veg,global,265,2.2,46.1,8.0,5.5,5.5,150.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776470
+143,moong dal,protein,veg,indian_south,324,7.1,37.0,16.5,2.0,11.5,129.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776473
+144,dosa home style,breakfast,veg,indian_south,262,6.2,27.6,14.1,2.7,11.8,72.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776476
+145,brown rice deluxe,staple,veg,indian_north,243,7.9,19.1,15.0,2.0,7.7,156.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776478
+146,poha deluxe,breakfast,veg,indian_regional,204,18.4,8.7,10.7,9.4,3.0,194.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776481
+147,bhindi fry home style,vegetable,veg,global,144,8.2,24.4,1.6,2.8,3.2,8.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776484
+148,egg curry light,protein,non_veg,indian_north,218,16.1,23.8,6.5,7.5,14.4,91.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776487
+149,egg curry light,protein,non_veg,global,166,18.1,8.1,6.9,9.7,9.8,143.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776489
+150,bhindi fry home style,vegetable,veg,indian_regional,358,17.7,33.1,17.2,6.6,2.7,142.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776492
+151,dosa deluxe,breakfast,veg,global,408,6.5,41.5,24.1,6.9,6.8,191.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776495
+152,rajma spiced,protein,veg,indian_north,495,20.7,55.5,21.2,6.3,12.7,58.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776500
+153,white rice,staple,veg,indian_north,347,21.3,20.4,20.1,6.1,12.7,7.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776503
+154,mixed veg curry light,vegetable,veg,global,180,7.2,30.7,3.2,9.3,7.9,91.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776505
+155,roti light,staple,veg,indian_regional,247,2.9,50.7,3.7,1.4,1.5,121.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776508
+156,curd spiced,side,veg,indian_regional,384,15.7,31.7,21.6,8.5,9.4,16.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776512
+157,bhindi fry spiced,vegetable,veg,indian_south,210,3.7,33.5,6.8,1.7,10.5,78.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776514
+158,moong dal deluxe,protein,veg,indian_regional,132,2.1,16.1,6.6,8.8,9.9,163.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776517
+159,roasted chana spiced,snack,vegan,indian_regional,96,4.8,11.5,3.5,6.8,11.0,155.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776520
+160,roasted chana light,snack,vegan,indian_south,369,16.6,34.7,18.2,5.2,8.1,182.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776522
+161,cucumber salad spiced,side,vegan,indian_regional,449,18.9,47.2,20.6,1.8,4.7,151.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776525
+162,roasted chana light,snack,vegan,indian_south,358,18.3,37.0,15.2,7.7,11.6,71.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776527
+163,banana deluxe,snack,vegan,indian_south,244,15.1,15.8,13.4,7.4,1.2,51.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776530
+164,oats porridge,breakfast,vegan,indian_north,137,13.7,8.5,5.4,3.2,1.9,68.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776533
+165,banana,snack,vegan,global,516,21.6,57.5,22.2,8.8,8.1,50.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776535
+166,chana dal deluxe,protein,veg,indian_north,417,5.9,51.0,21.1,8.5,11.5,14.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776538
+167,bhindi fry deluxe,vegetable,veg,indian_regional,187,14.8,24.3,3.4,4.7,8.1,79.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776541
+168,palak sabzi,vegetable,veg,indian_south,329,15.5,18.3,21.6,3.4,11.4,78.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776543
+169,grilled chicken spiced,protein,non_veg,indian_north,343,14.4,39.9,14.0,9.0,5.4,58.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776546
+170,roti spiced,staple,veg,indian_regional,350,11.2,47.8,12.7,7.2,10.7,81.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776548
+171,banana home style,snack,vegan,global,270,1.5,18.6,21.1,6.8,12.3,60.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776551
+172,roti spiced,staple,veg,global,370,8.4,28.9,24.6,4.3,8.6,32.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776554
+173,brown rice,staple,veg,indian_regional,229,1.5,26.8,12.9,8.3,5.4,179.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776556
+174,chana dal home style,protein,veg,indian_north,182,3.3,18.8,10.5,1.3,12.5,127.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776559
+175,idli spiced,breakfast,veg,global,140,1.7,6.8,11.8,10.0,10.4,106.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776562
+176,almonds deluxe,snack,vegan,indian_regional,484,23.8,48.5,21.7,8.5,3.4,173.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776565
+177,idli light,breakfast,veg,indian_north,130,18.6,6.7,3.3,6.2,8.2,156.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776568
+178,banana spiced,snack,vegan,indian_south,238,4.4,26.0,13.0,7.8,9.6,188.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776571
+179,egg curry light,protein,non_veg,indian_south,342,23.7,8.5,23.7,10.0,14.0,187.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776573
+180,oats porridge deluxe,breakfast,vegan,global,312,10.3,44.7,10.3,3.6,14.5,8.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776576
+181,palak sabzi deluxe,vegetable,veg,indian_north,298,8.5,44.4,9.6,4.2,2.5,132.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776578
+182,apple,snack,vegan,indian_regional,210,15.6,11.5,11.3,5.7,5.9,87.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776581
+183,bhindi fry spiced,vegetable,veg,global,297,20.5,36.3,7.8,9.2,2.0,25.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776584
+184,white rice spiced,staple,veg,indian_north,295,4.4,41.1,12.6,2.8,11.1,116.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776587
+185,white rice deluxe,staple,veg,indian_south,371,10.1,37.2,20.2,1.6,4.5,111.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776589
+186,rajma spiced,protein,veg,global,421,8.3,43.2,23.9,9.0,4.6,102.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776592
+187,grilled chicken spiced,protein,non_veg,indian_south,217,12.9,10.0,14.0,8.7,8.0,15.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776595
+188,idli deluxe,breakfast,veg,global,260,23.8,27.1,6.3,2.3,10.8,164.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776597
+189,roasted chana spiced,snack,vegan,indian_north,176,4.8,20.3,8.5,2.3,3.4,43.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776600
+190,apple,snack,vegan,indian_north,268,1.7,13.8,22.9,5.6,11.9,143.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776602
+191,mixed veg curry,vegetable,veg,indian_south,204,15.9,9.7,11.3,6.4,12.5,28.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776605
+192,white rice light,staple,veg,indian_north,410,2.5,51.8,21.5,4.9,3.4,134.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776607
+193,poha home style,breakfast,veg,global,393,22.5,54.7,9.4,3.1,3.8,105.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776610
+194,lauki sabzi light,vegetable,veg,indian_south,434,21.8,47.1,17.6,4.7,3.1,72.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776613
+195,idli spiced,breakfast,veg,indian_regional,395,14.5,44.4,17.8,4.4,13.9,142.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776615
+196,brown rice home style,staple,veg,indian_north,304,20.3,16.6,17.4,7.0,7.7,166.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776618
+197,roti deluxe,staple,veg,global,118,19.1,8.3,1.0,3.8,1.3,121.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776620
+198,apple spiced,snack,vegan,indian_north,121,9.2,17.0,1.9,4.7,12.7,198.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776623
+199,dosa home style,breakfast,veg,global,357,20.5,15.6,23.7,5.0,6.6,17.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776626
+200,chana dal,protein,veg,indian_south,360,11.7,37.6,18.1,3.9,4.5,199.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776629
+201,rajma spiced,protein,veg,global,324,22.6,20.6,16.8,5.8,2.8,89.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776632
+202,grilled chicken light,protein,non_veg,indian_regional,249,24.9,14.0,10.4,6.7,4.8,56.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776635
+203,curd home style,side,veg,indian_north,342,16.8,23.6,20.1,1.8,1.4,7.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776637
+204,moong dal light,protein,veg,indian_north,425,21.7,35.0,22.1,2.7,11.8,9.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776640
+205,mixed veg curry home style,vegetable,veg,indian_south,245,19.7,17.5,10.7,3.0,5.3,72.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776643
+206,brown rice home style,staple,veg,global,414,20.9,57.8,11.1,4.4,7.4,33.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776645
+207,brown rice light,staple,veg,indian_south,408,24.7,24.8,23.4,8.7,11.3,33.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776648
+208,almonds home style,snack,vegan,indian_south,100,5.8,16.2,1.4,9.8,12.5,143.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776650
+209,moong dal,protein,veg,indian_south,431,15.1,38.9,23.9,4.0,9.0,157.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776653
+210,apple spiced,snack,vegan,indian_regional,215,9.0,15.8,12.9,3.6,13.3,24.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776656
+211,almonds home style,snack,vegan,global,387,21.6,47.9,12.2,7.3,1.4,128.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776658
+212,quinoa home style,staple,vegan,global,213,3.6,39.1,4.7,1.8,9.3,53.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776661
+213,roti spiced,staple,veg,indian_south,266,16.7,7.7,18.8,5.6,11.9,192.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776663
+214,bhindi fry light,vegetable,veg,indian_south,427,15.1,55.5,16.1,5.5,7.0,197.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776666
+215,roasted chana light,snack,vegan,global,306,10.1,58.6,3.5,5.5,4.8,172.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776669
+216,banana home style,snack,vegan,indian_north,229,10.0,42.0,2.4,9.6,9.6,183.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776672
+217,roasted chana light,snack,vegan,global,363,22.9,13.2,24.3,9.4,10.2,170.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776674
+218,moong dal deluxe,protein,veg,indian_south,128,9.9,7.7,6.5,2.4,14.8,26.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776677
+219,moong dal,protein,veg,indian_south,246,3.0,20.9,16.8,6.2,6.5,120.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776680
+220,cucumber salad deluxe,side,vegan,indian_regional,356,19.6,35.6,15.1,8.5,1.7,69.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776682
+221,chana dal home style,protein,veg,indian_regional,163,16.0,7.8,7.6,2.2,4.0,98.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776685
+222,paneer curry light,protein,veg,indian_north,436,8.1,58.7,18.8,6.4,4.4,125.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776688
+223,cucumber salad deluxe,side,vegan,global,237,16.2,6.1,16.5,2.2,5.4,190.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776690
+224,idli light,breakfast,veg,indian_south,138,4.9,14.4,6.8,2.4,3.6,158.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776693
+225,poha spiced,breakfast,veg,indian_south,346,23.0,53.9,4.3,2.1,5.2,117.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776696
+226,apple spiced,snack,vegan,indian_south,328,22.5,54.5,2.3,6.8,7.7,124.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776698
+227,almonds spiced,snack,vegan,indian_north,266,13.7,47.6,2.4,7.5,7.0,39.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776701
+228,mixed veg curry deluxe,vegetable,veg,indian_south,278,11.0,22.7,16.0,3.9,7.0,182.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776703
+229,rajma deluxe,protein,veg,indian_north,322,4.2,56.6,8.8,7.9,7.0,65.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776706
+230,banana spiced,snack,vegan,global,219,8.8,41.0,2.3,2.1,5.5,22.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776708
+231,apple light,snack,vegan,global,411,19.5,58.1,11.2,3.6,3.1,166.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776711
+232,lauki sabzi,vegetable,veg,global,394,4.2,48.9,20.2,5.7,3.2,72.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776713
+233,grilled chicken,protein,non_veg,indian_south,444,20.9,38.2,23.1,2.4,11.4,174.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776716
+234,white rice light,staple,veg,indian_north,202,13.9,12.0,11.0,6.7,10.8,142.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776719
+235,quinoa deluxe,staple,vegan,indian_south,429,23.0,44.8,17.6,3.1,1.7,26.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776722
+236,chana dal,protein,veg,indian_north,326,7.9,57.4,7.3,2.5,8.3,149.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776724
+237,poha deluxe,breakfast,veg,indian_north,393,22.1,47.8,12.7,4.5,14.5,112.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776727
+238,quinoa spiced,staple,vegan,indian_regional,229,21.4,15.6,9.1,6.5,8.1,77.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776730
+239,quinoa,staple,vegan,indian_south,254,14.8,15.1,15.0,8.7,2.6,9.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776732
+240,roti light,staple,veg,indian_south,432,20.6,56.6,13.7,9.7,7.7,73.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776735
+241,grilled chicken light,protein,non_veg,global,329,4.8,36.6,18.2,9.6,10.9,180.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776737
+242,dosa deluxe,breakfast,veg,indian_south,402,5.0,49.8,20.4,3.0,11.0,20.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776740
+243,egg curry light,protein,non_veg,indian_regional,236,16.1,14.2,12.8,8.2,12.6,52.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776743
+244,mixed veg curry deluxe,vegetable,veg,indian_regional,267,18.9,14.5,14.9,1.6,10.9,185.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776745
+245,brown rice,staple,veg,indian_regional,368,7.6,57.7,11.9,6.3,11.3,173.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776748
+246,roti spiced,staple,veg,indian_north,261,19.9,23.3,9.9,9.6,8.7,174.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776750
+247,lauki sabzi deluxe,vegetable,veg,global,182,24.1,8.8,5.7,3.7,12.8,9.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776753
+248,idli,breakfast,veg,indian_south,232,17.4,30.1,4.7,5.3,2.3,29.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776755
+249,curd light,side,veg,global,340,7.8,42.4,15.5,4.8,9.0,129.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776758
+250,banana spiced,snack,vegan,global,291,20.0,23.7,13.0,5.3,2.8,149.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776761
+251,idli deluxe,breakfast,veg,indian_north,340,16.8,49.3,8.4,8.6,14.1,30.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776763
+252,quinoa deluxe,staple,vegan,global,428,5.5,54.9,20.8,9.7,8.7,170.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776766
+253,almonds,snack,vegan,global,220,10.3,18.0,11.9,6.8,8.4,171.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776769
+254,bhindi fry,vegetable,veg,indian_south,259,3.2,37.7,10.7,1.8,1.7,168.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776772
+255,curd home style,side,veg,global,254,15.7,20.3,12.3,3.2,7.0,73.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776775
+256,moong dal spiced,protein,veg,indian_south,394,16.5,59.0,10.3,4.4,11.9,58.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776777
+257,roasted chana light,snack,vegan,indian_regional,318,14.2,42.8,10.0,1.4,14.1,66.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776780
+258,dosa home style,breakfast,veg,indian_regional,414,12.8,50.4,18.0,2.3,6.8,170.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776783
+259,roti light,staple,veg,indian_regional,340,22.3,23.4,17.5,3.6,6.1,160.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776786
+260,quinoa,staple,vegan,indian_regional,205,5.7,17.6,12.5,1.1,1.9,38.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776788
+261,paneer curry light,protein,veg,indian_south,313,11.9,33.9,14.5,9.0,11.8,130.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776791
+262,brown rice spiced,staple,veg,indian_regional,433,13.2,41.0,24.1,1.8,11.4,94.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776793
+263,banana light,snack,vegan,indian_south,361,17.6,21.9,22.6,6.1,12.2,80.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776796
+264,moong dal light,protein,veg,indian_south,145,2.0,25.1,4.1,1.0,8.3,90.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776799
+265,apple,snack,vegan,indian_south,201,8.5,36.8,2.2,8.5,10.3,100.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776801
+266,egg curry spiced,protein,non_veg,indian_south,285,11.0,26.5,15.0,4.7,13.1,176.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776804
+267,curd home style,side,veg,indian_regional,210,23.7,16.1,5.7,2.3,3.6,162.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776807
+268,moong dal light,protein,veg,global,357,11.3,50.8,12.1,1.3,1.1,104.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776809
+269,palak sabzi deluxe,vegetable,veg,global,364,3.3,48.1,17.6,7.4,3.2,179.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776812
+270,palak sabzi deluxe,vegetable,veg,indian_regional,351,18.3,53.9,7.0,2.4,2.3,58.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776814
+271,oats porridge deluxe,breakfast,vegan,indian_regional,296,19.5,19.2,15.7,4.7,10.5,115.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776817
+272,roasted chana,snack,vegan,indian_south,146,8.1,21.6,3.1,8.3,6.1,58.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776820
+273,curd spiced,side,veg,indian_south,163,4.5,10.5,11.5,6.5,11.5,116.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776822
+274,egg curry deluxe,protein,non_veg,indian_regional,172,6.7,16.4,8.9,9.1,14.6,162.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776825
+275,apple spiced,snack,vegan,indian_regional,231,8.0,21.4,12.7,3.5,10.3,51.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776828
+276,quinoa deluxe,staple,vegan,global,345,6.3,38.6,18.4,8.9,1.4,87.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776830
+277,mixed veg curry home style,vegetable,veg,global,322,9.0,21.5,22.3,3.9,8.3,149.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776833
+278,cucumber salad light,side,vegan,indian_south,396,24.2,43.0,14.2,6.0,7.3,46.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776836
+279,bhindi fry deluxe,vegetable,veg,indian_north,267,3.5,11.2,23.2,3.9,10.1,142.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776838
+280,curd deluxe,side,veg,indian_north,442,5.0,54.5,22.7,1.2,7.0,190.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776841
+281,paneer curry deluxe,protein,veg,global,314,11.9,39.5,12.1,5.3,7.8,29.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776843
+282,apple light,snack,vegan,indian_regional,77,6.8,6.8,2.6,2.4,10.8,75.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776846
+283,moong dal,protein,veg,global,299,24.6,45.8,2.0,6.9,8.8,121.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776849
+284,banana,snack,vegan,global,372,6.6,33.0,23.8,1.8,7.2,32.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776851
+285,paneer curry home style,protein,veg,indian_south,266,8.6,10.2,21.3,4.7,6.9,55.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776854
+286,grilled chicken home style,protein,non_veg,indian_regional,227,17.9,20.8,8.1,4.4,2.3,178.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776857
+287,lauki sabzi home style,vegetable,veg,indian_south,143,4.1,10.2,9.6,9.0,12.9,86.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776860
+288,roasted chana home style,snack,vegan,indian_south,293,18.1,52.9,1.1,6.0,7.9,92.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776862
+289,curd home style,side,veg,global,284,9.5,25.3,16.1,8.7,14.3,164.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776865
+290,chana dal,protein,veg,indian_south,199,4.3,26.0,8.7,8.8,9.4,174.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776869
+291,brown rice,staple,veg,indian_north,174,15.7,10.3,7.8,9.7,9.5,53.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776871
+292,rajma home style,protein,veg,indian_south,208,18.9,6.9,11.7,4.1,3.8,162.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776874
+293,white rice home style,staple,veg,global,216,3.8,10.9,17.5,8.4,13.9,61.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776877
+294,chana dal home style,protein,veg,indian_regional,331,22.7,13.0,21.0,2.7,14.1,132.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776880
+295,dosa home style,breakfast,veg,indian_regional,323,12.8,57.0,4.9,4.5,8.3,159.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776882
+296,poha light,breakfast,veg,global,301,19.9,6.6,21.7,6.6,6.6,55.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776885
+297,lauki sabzi home style,vegetable,veg,indian_south,403,12.0,49.1,17.7,8.4,8.0,71.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776887
+298,dosa light,breakfast,veg,global,344,5.8,56.8,10.4,9.8,14.7,122.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776890
+299,apple light,snack,vegan,indian_south,455,23.8,40.4,22.1,9.9,6.4,186.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776893
+300,bhindi fry home style,vegetable,veg,global,393,11.7,47.5,17.4,4.6,12.3,60.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776895
+301,quinoa,staple,vegan,global,295,8.8,54.8,4.6,1.1,12.0,5.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776898
+302,oats porridge spiced,breakfast,vegan,indian_south,282,2.6,46.0,9.8,4.5,11.8,57.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776900
+303,rajma,protein,veg,global,296,23.8,5.0,20.1,8.4,9.7,87.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776903
+304,idli home style,breakfast,veg,indian_regional,300,18.3,53.8,1.3,1.8,3.8,176.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776906
+305,curd,side,veg,indian_regional,386,6.9,44.6,20.1,4.5,2.4,193.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776908
+306,apple,snack,vegan,indian_north,326,23.6,40.4,7.8,5.7,8.9,136.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776911
+307,poha spiced,breakfast,veg,indian_regional,224,22.2,24.8,4.0,9.4,14.7,145.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776913
+308,white rice spiced,staple,veg,indian_north,195,16.4,19.2,5.9,8.5,6.7,37.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776916
+309,almonds deluxe,snack,vegan,indian_south,283,15.4,42.5,5.8,8.8,11.7,154.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776919
+310,apple home style,snack,vegan,global,339,6.8,41.5,16.2,9.9,4.1,135.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776921
+311,apple home style,snack,vegan,indian_regional,127,1.9,8.0,9.8,3.4,8.4,6.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776924
+312,roasted chana deluxe,snack,vegan,indian_regional,286,2.7,29.0,17.7,1.4,10.7,189.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776927
+313,brown rice home style,staple,veg,indian_north,245,2.5,27.7,13.8,5.7,7.2,35.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776929
+314,apple light,snack,vegan,global,306,24.9,43.1,3.8,4.5,11.1,135.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776932
+315,poha light,breakfast,veg,indian_north,293,4.1,31.0,17.0,6.0,13.8,42.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776934
+316,moong dal home style,protein,veg,indian_regional,390,24.3,52.8,9.1,1.5,14.4,128.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776937
+317,poha light,breakfast,veg,global,371,14.5,50.7,12.3,3.9,10.5,104.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776940
+318,dosa,breakfast,veg,global,301,2.1,53.3,8.9,5.0,4.2,156.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776942
+319,palak sabzi spiced,vegetable,veg,indian_regional,282,17.9,32.8,8.8,5.6,8.3,24.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776945
+320,quinoa home style,staple,vegan,global,228,5.6,49.1,1.1,3.4,13.6,113.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776948
+321,bhindi fry spiced,vegetable,veg,indian_north,176,3.6,30.5,4.4,3.1,4.1,26.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776951
+322,quinoa,staple,vegan,indian_regional,248,6.6,19.3,16.1,4.1,7.7,86.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776954
+323,roasted chana,snack,vegan,global,383,17.8,23.0,24.5,7.2,2.6,44.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776956
+324,roasted chana home style,snack,vegan,indian_north,273,18.1,16.1,15.2,2.7,10.4,54.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776959
+325,roti deluxe,staple,veg,indian_regional,219,17.7,26.0,5.0,9.8,8.3,41.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776962
+326,oats porridge deluxe,breakfast,vegan,indian_south,214,6.6,26.2,9.3,1.6,2.1,86.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776964
+327,oats porridge light,breakfast,vegan,indian_regional,252,6.7,7.8,21.6,2.7,5.2,18.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776968
+328,cucumber salad spiced,side,vegan,global,304,7.7,16.3,23.2,6.9,6.1,147.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776971
+329,moong dal,protein,veg,indian_south,281,8.1,7.2,24.5,5.4,11.8,82.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776974
+330,white rice deluxe,staple,veg,indian_regional,342,19.1,19.8,20.8,7.3,4.6,18.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776976
+331,bhindi fry light,vegetable,veg,indian_south,284,18.3,35.6,7.6,2.0,14.4,70.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776979
+332,curd spiced,side,veg,indian_regional,380,16.5,31.3,21.0,2.1,11.0,118.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776981
+333,apple deluxe,snack,vegan,indian_north,328,17.4,38.7,11.6,6.3,4.0,190.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776984
+334,rajma home style,protein,veg,global,500,24.8,55.9,19.7,8.9,10.7,192.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776987
+335,poha,breakfast,veg,indian_north,401,10.7,58.5,13.9,6.0,3.7,148.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776989
+336,brown rice light,staple,veg,indian_south,281,13.9,14.5,18.6,1.3,6.7,126.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776992
+337,chana dal home style,protein,veg,indian_south,532,23.3,58.9,22.6,6.1,10.6,44.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776994
+338,bhindi fry light,vegetable,veg,indian_regional,394,8.8,55.1,15.4,3.3,7.0,84.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.776997
+339,grilled chicken spiced,protein,non_veg,indian_regional,328,7.9,51.6,10.0,4.2,5.1,75.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777000
+340,egg curry home style,protein,non_veg,indian_regional,272,22.5,39.5,2.7,4.1,11.7,162.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777002
+341,white rice spiced,staple,veg,global,175,11.0,25.9,3.1,6.3,10.9,62.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777005
+342,egg curry spiced,protein,non_veg,indian_south,294,11.3,8.1,24.1,3.7,13.4,151.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777007
+343,chana dal spiced,protein,veg,indian_south,365,25.0,35.2,13.8,2.9,14.8,190.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777010
+344,white rice spiced,staple,veg,indian_north,384,22.4,41.2,14.4,2.8,3.7,53.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777012
+345,curd home style,side,veg,indian_regional,442,15.4,55.5,17.7,7.8,11.5,54.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777015
+346,dosa home style,breakfast,veg,global,147,5.2,19.4,5.4,5.0,8.3,24.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777018
+347,lauki sabzi deluxe,vegetable,veg,indian_south,315,19.0,22.0,16.8,1.4,4.3,59.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777020
+348,idli deluxe,breakfast,veg,global,340,23.8,52.8,3.8,7.2,9.5,26.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777023
+349,bhindi fry light,vegetable,veg,indian_regional,330,22.4,12.5,21.2,9.0,10.0,193.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777025
+350,lauki sabzi spiced,vegetable,veg,indian_south,215,22.9,16.5,6.4,6.8,14.1,122.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777028
+351,cucumber salad light,side,vegan,global,134,4.6,14.4,6.5,1.4,12.1,15.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777032
+352,apple deluxe,snack,vegan,indian_south,333,15.3,20.3,21.2,7.9,14.7,110.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777035
+353,mixed veg curry spiced,vegetable,veg,indian_south,353,14.5,46.7,12.1,7.2,11.8,108.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777037
+354,cucumber salad spiced,side,vegan,global,173,5.2,16.3,9.7,7.3,4.0,142.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777040
+355,idli deluxe,breakfast,veg,indian_regional,261,6.7,10.5,21.4,1.4,4.2,127.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777042
+356,mixed veg curry deluxe,vegetable,veg,indian_south,288,22.7,25.3,10.7,6.2,12.1,195.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777045
+357,curd home style,side,veg,indian_north,359,23.3,27.2,17.5,6.5,8.4,69.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777048
+358,paneer curry light,protein,veg,global,375,8.3,48.8,16.3,4.6,3.2,98.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777050
+359,paneer curry home style,protein,veg,indian_south,425,5.0,48.4,23.5,9.1,6.6,107.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777053
+360,brown rice light,staple,veg,indian_south,390,20.6,57.8,8.5,8.4,7.7,41.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777055
+361,apple deluxe,snack,vegan,indian_regional,164,19.3,5.3,7.3,9.2,5.0,168.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777058
+362,dosa light,breakfast,veg,indian_north,324,24.1,11.0,20.5,9.9,5.1,72.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777060
+363,poha home style,breakfast,veg,indian_north,238,20.1,32.7,3.0,7.3,1.2,179.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777063
+364,apple spiced,snack,vegan,global,380,7.6,57.7,13.3,9.4,1.3,39.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777066
+365,poha home style,breakfast,veg,indian_south,314,24.9,43.4,4.6,6.7,2.9,158.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777068
+366,quinoa light,staple,vegan,indian_south,198,6.3,30.1,5.9,9.5,2.5,198.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777071
+367,mixed veg curry light,vegetable,veg,indian_regional,422,16.8,51.9,16.4,8.0,14.7,172.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777074
+368,roasted chana spiced,snack,vegan,indian_south,312,21.8,45.4,4.9,6.1,5.1,39.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777076
+369,quinoa home style,staple,vegan,indian_regional,411,17.9,38.5,20.6,7.5,11.9,188.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777079
+370,apple deluxe,snack,vegan,indian_regional,268,8.1,10.5,21.6,5.4,2.0,9.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777081
+371,white rice deluxe,staple,veg,indian_regional,322,24.5,40.3,7.0,2.7,1.5,82.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777084
+372,roti light,staple,veg,global,265,23.0,16.6,11.9,5.8,6.3,134.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777086
+373,mixed veg curry home style,vegetable,veg,global,281,19.0,49.1,1.0,8.2,2.6,138.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777089
+374,mixed veg curry deluxe,vegetable,veg,indian_south,230,24.4,17.8,6.8,5.7,6.3,178.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777092
+375,quinoa,staple,vegan,global,257,7.4,42.0,6.7,3.4,10.3,166.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777094
+376,oats porridge spiced,breakfast,vegan,indian_south,339,2.5,53.2,13.0,1.9,6.0,13.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777097
+377,egg curry spiced,protein,non_veg,indian_regional,439,19.4,49.4,18.3,5.9,10.6,6.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777099
+378,mixed veg curry deluxe,vegetable,veg,indian_regional,317,10.1,46.5,10.1,10.0,14.2,145.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777102
+379,curd deluxe,side,veg,indian_north,364,22.8,57.0,5.0,6.7,4.7,147.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777105
+380,white rice home style,staple,veg,indian_north,101,3.3,18.6,1.5,8.3,14.7,160.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777107
+381,curd deluxe,side,veg,indian_south,280,12.3,11.6,20.5,3.9,8.0,187.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777110
+382,quinoa home style,staple,vegan,indian_north,242,17.9,15.1,12.3,5.9,7.4,94.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777112
+383,grilled chicken deluxe,protein,non_veg,indian_south,320,2.4,52.7,11.1,2.1,4.4,90.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777115
+384,grilled chicken,protein,non_veg,global,139,1.2,16.0,7.9,3.6,6.5,44.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777117
+385,dosa home style,breakfast,veg,global,273,12.5,11.6,19.7,8.5,3.1,117.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777120
+386,quinoa home style,staple,vegan,global,227,20.3,9.6,12.0,1.8,5.8,19.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777124
+387,rajma,protein,veg,indian_regional,372,19.7,33.7,17.7,5.7,4.8,23.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777126
+388,quinoa light,staple,vegan,indian_south,347,22.5,50.4,6.2,2.7,8.1,118.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777129
+389,roti deluxe,staple,veg,indian_south,372,16.4,34.3,18.8,3.2,14.8,125.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777131
+390,curd deluxe,side,veg,indian_regional,289,6.2,49.6,7.4,2.1,2.0,72.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777134
+391,dosa light,breakfast,veg,indian_south,290,12.3,14.2,20.5,4.0,8.8,155.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777137
+392,white rice,staple,veg,global,174,8.2,32.1,1.5,4.2,11.0,75.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777139
+393,cucumber salad deluxe,side,vegan,global,314,23.5,29.9,11.2,4.5,6.2,135.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777142
+394,cucumber salad deluxe,side,vegan,indian_north,504,23.7,58.3,19.6,4.4,3.8,158.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777144
+395,quinoa spiced,staple,vegan,indian_north,229,12.0,32.1,5.9,9.7,2.0,112.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777147
+396,bhindi fry spiced,vegetable,veg,indian_regional,499,17.6,59.1,21.4,4.6,2.2,41.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777150
+397,roasted chana deluxe,snack,vegan,indian_north,332,15.1,54.8,5.9,7.0,4.7,73.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777152
+398,rajma spiced,protein,veg,global,301,5.1,40.7,13.1,1.6,11.9,8.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777155
+399,poha spiced,breakfast,veg,indian_south,489,13.6,53.8,24.4,5.7,4.3,184.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777157
+400,quinoa deluxe,staple,vegan,indian_north,324,12.8,16.0,23.3,3.7,12.2,146.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777160
+401,moong dal home style,protein,veg,indian_regional,283,16.1,33.8,9.3,6.4,4.1,75.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777162
+402,dosa home style,breakfast,veg,indian_regional,208,7.2,40.3,2.1,8.7,12.1,168.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777165
+403,palak sabzi,vegetable,veg,global,516,23.9,51.3,24.0,7.8,8.4,130.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777168
+404,egg curry deluxe,protein,non_veg,global,280,24.5,14.4,13.9,9.1,3.6,15.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777171
+405,egg curry deluxe,protein,non_veg,global,364,2.8,56.6,14.1,2.0,8.8,49.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777173
+406,roasted chana spiced,snack,vegan,indian_north,130,9.5,18.7,2.0,4.6,11.3,104.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777176
+407,apple spiced,snack,vegan,indian_south,144,9.6,7.4,8.5,8.8,1.0,175.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777179
+408,rajma,protein,veg,indian_regional,372,12.1,58.3,10.1,3.2,5.5,24.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777181
+409,bhindi fry spiced,vegetable,veg,indian_north,225,1.6,41.6,5.9,1.1,6.5,47.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777184
+410,quinoa light,staple,vegan,indian_regional,169,12.5,7.4,10.0,6.0,12.5,7.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777186
+411,roasted chana light,snack,vegan,indian_south,146,14.5,9.8,5.5,4.9,9.3,15.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777189
+412,grilled chicken,protein,non_veg,indian_north,310,16.5,45.6,6.9,3.5,11.6,15.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777192
+413,banana light,snack,vegan,indian_south,398,10.2,58.5,13.7,2.6,3.3,38.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777194
+414,egg curry,protein,non_veg,global,284,24.5,16.7,13.3,1.9,3.8,70.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777197
+415,brown rice deluxe,staple,veg,indian_regional,473,8.2,57.7,23.3,5.1,4.6,42.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777199
+416,white rice light,staple,veg,indian_north,285,11.0,9.3,22.7,9.2,7.1,32.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777202
+417,dosa deluxe,breakfast,veg,indian_south,226,21.2,6.0,13.1,4.1,2.8,173.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777205
+418,oats porridge spiced,breakfast,vegan,indian_south,282,1.0,54.3,6.8,8.7,6.7,168.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777207
+419,poha home style,breakfast,veg,indian_south,145,5.6,11.0,8.8,6.0,13.3,52.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777210
+420,roasted chana deluxe,snack,vegan,indian_north,352,5.3,58.2,10.9,3.7,13.3,175.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777212
+421,lauki sabzi light,vegetable,veg,indian_north,383,6.8,40.9,21.4,6.1,1.3,100.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777215
+422,almonds deluxe,snack,vegan,indian_south,356,3.9,53.6,14.0,9.3,6.8,55.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777218
+423,mixed veg curry home style,vegetable,veg,global,153,11.6,13.0,6.1,8.1,2.0,144.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777220
+424,rajma spiced,protein,veg,global,406,22.7,36.4,18.9,3.7,1.6,68.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777224
+425,idli deluxe,breakfast,veg,indian_regional,368,18.7,38.1,15.7,4.9,11.0,97.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777227
+426,egg curry light,protein,non_veg,indian_north,250,24.0,8.8,13.2,3.3,1.7,176.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777230
+427,poha spiced,breakfast,veg,indian_regional,224,13.9,39.4,1.2,7.6,6.2,93.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777232
+428,almonds home style,snack,vegan,indian_regional,100,5.2,16.7,1.4,2.1,11.9,31.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777235
+429,palak sabzi,vegetable,veg,global,249,13.8,19.7,12.8,3.9,11.5,36.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777237
+430,roti,staple,veg,indian_north,465,19.7,42.4,24.1,4.5,12.9,129.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777240
+431,paneer curry home style,protein,veg,indian_regional,257,10.4,17.1,16.4,4.0,2.8,22.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777243
+432,bhindi fry,vegetable,veg,indian_north,293,18.4,39.2,7.0,6.3,3.6,170.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777245
+433,idli deluxe,breakfast,veg,global,213,19.0,14.7,8.7,9.4,3.1,95.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777248
+434,oats porridge deluxe,breakfast,vegan,indian_regional,180,2.2,28.0,6.6,3.3,12.2,95.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777251
+435,curd home style,side,veg,indian_regional,183,2.4,22.2,9.4,9.8,3.6,148.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777253
+436,cucumber salad,side,vegan,indian_regional,117,9.0,14.4,2.7,8.3,13.1,14.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777256
+437,chana dal deluxe,protein,veg,global,251,10.7,32.3,8.8,9.0,5.3,184.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777259
+438,rajma,protein,veg,indian_regional,143,4.2,9.2,10.0,1.3,13.7,179.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777262
+439,roti spiced,staple,veg,indian_south,161,4.2,23.3,5.7,9.9,6.0,25.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777264
+440,idli,breakfast,veg,indian_north,367,9.6,33.5,21.7,4.4,13.6,79.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777267
+441,grilled chicken spiced,protein,non_veg,indian_regional,338,13.2,20.2,22.8,2.2,3.3,70.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777269
+442,idli,breakfast,veg,global,272,11.2,46.9,4.5,7.3,4.3,84.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777272
+443,poha light,breakfast,veg,indian_north,292,2.4,53.9,7.5,9.6,5.6,31.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777275
+444,idli light,breakfast,veg,indian_south,257,6.4,15.0,19.1,4.5,3.1,6.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777277
+445,idli light,breakfast,veg,indian_south,362,2.9,58.6,12.9,7.7,11.7,129.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777280
+446,banana deluxe,snack,vegan,indian_south,265,5.6,24.4,16.2,4.9,1.3,10.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777282
+447,dosa home style,breakfast,veg,indian_north,195,11.9,14.4,10.0,6.0,2.8,62.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777285
+448,egg curry spiced,protein,non_veg,global,361,23.6,19.3,21.1,3.1,8.5,10.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777288
+449,oats porridge,breakfast,vegan,indian_south,463,16.9,47.7,22.8,5.2,14.3,7.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777290
+450,chana dal light,protein,veg,indian_south,259,23.9,22.9,8.0,8.5,1.8,192.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777293
+451,brown rice spiced,staple,veg,indian_south,262,2.6,32.3,13.7,2.4,11.0,7.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777295
+452,cucumber salad home style,side,vegan,indian_regional,397,15.6,55.7,12.5,1.9,6.3,16.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777298
+453,idli deluxe,breakfast,veg,global,287,7.0,28.3,16.2,9.8,7.7,49.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777302
+454,roasted chana deluxe,snack,vegan,global,354,21.1,34.0,14.9,6.3,7.2,98.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777305
+455,egg curry deluxe,protein,non_veg,global,464,21.4,38.4,25.0,5.6,7.5,183.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777308
+456,palak sabzi light,vegetable,veg,global,52,3.5,6.8,1.3,8.1,1.8,112.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777311
+457,banana spiced,snack,vegan,indian_north,345,6.3,41.8,17.0,4.7,7.6,197.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777313
+458,roasted chana,snack,vegan,indian_regional,417,24.1,36.2,19.6,3.3,3.4,141.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777316
+459,palak sabzi home style,vegetable,veg,indian_regional,110,4.6,16.0,3.1,4.8,7.9,198.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777319
+460,apple light,snack,vegan,indian_north,300,3.0,35.2,16.4,1.8,3.3,57.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777321
+461,brown rice light,staple,veg,indian_north,188,8.0,12.3,11.9,1.2,7.3,14.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777324
+462,rajma light,protein,veg,indian_south,302,22.5,12.1,18.2,6.4,12.3,23.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777326
+463,paneer curry,protein,veg,indian_south,375,12.8,34.0,20.9,8.8,13.1,123.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777329
+464,rajma deluxe,protein,veg,indian_regional,409,19.1,36.1,21.0,9.4,1.9,40.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777331
+465,curd light,side,veg,indian_south,273,16.4,7.0,20.0,3.3,12.9,81.0,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777334
+466,rajma light,protein,veg,indian_south,216,20.2,25.2,3.9,3.2,8.7,84.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777337
+467,rajma light,protein,veg,indian_north,171,2.7,25.6,6.5,1.7,8.9,199.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777339
+468,dosa,breakfast,veg,global,138,13.5,11.1,4.4,7.1,10.9,31.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777342
+469,curd,side,veg,global,130,16.8,11.0,2.1,5.7,12.2,181.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777345
+470,brown rice light,staple,veg,indian_south,131,10.0,19.4,1.5,7.2,3.4,44.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777347
+471,brown rice,staple,veg,global,315,15.3,18.8,19.9,6.8,12.8,58.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777350
+472,oats porridge home style,breakfast,vegan,indian_north,450,14.0,49.9,21.6,7.6,14.0,191.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777352
+473,cucumber salad light,side,vegan,global,363,22.1,58.1,4.7,6.8,6.3,74.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777355
+474,rajma,protein,veg,global,309,2.4,29.4,20.3,7.2,10.5,92.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777358
+475,quinoa deluxe,staple,vegan,indian_regional,374,24.5,57.9,5.0,6.5,4.8,47.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777360
+476,bhindi fry,vegetable,veg,indian_south,434,22.7,55.8,13.4,4.3,7.2,149.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777363
+477,idli,breakfast,veg,indian_south,310,8.7,28.3,18.1,7.4,1.1,35.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777366
+478,apple,snack,vegan,indian_regional,322,8.8,15.9,24.9,5.6,5.3,10.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777368
+479,egg curry home style,protein,non_veg,indian_north,284,2.9,56.4,5.2,6.6,13.4,46.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777371
+480,dosa deluxe,breakfast,veg,indian_regional,337,4.4,53.3,11.9,9.1,10.2,196.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777374
+481,rajma deluxe,protein,veg,indian_south,367,19.6,24.2,21.4,1.4,4.2,166.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777376
+482,palak sabzi deluxe,vegetable,veg,indian_regional,261,9.5,21.9,15.1,3.5,5.2,15.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777379
+483,moong dal,protein,veg,indian_regional,350,10.1,43.9,14.9,7.5,13.8,157.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777381
+484,grilled chicken light,protein,non_veg,global,394,9.2,59.2,13.4,4.4,10.2,6.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777384
+485,apple light,snack,vegan,indian_regional,403,18.2,42.9,17.7,9.2,7.8,36.6,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777386
+486,lauki sabzi home style,vegetable,veg,global,446,23.5,51.1,16.4,4.2,9.4,128.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777389
+487,apple light,snack,vegan,indian_south,243,16.2,28.0,7.4,7.6,5.6,155.7,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777391
+488,quinoa home style,staple,vegan,indian_north,135,12.0,6.6,6.8,3.5,4.1,147.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777394
+489,roti home style,staple,veg,indian_regional,330,9.8,56.4,7.3,5.6,6.5,32.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777396
+490,grilled chicken home style,protein,non_veg,global,416,9.1,57.1,16.9,8.4,8.2,192.5,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777399
+491,poha spiced,breakfast,veg,indian_north,282,22.5,29.0,8.5,6.0,14.9,109.4,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777402
+492,egg curry,protein,non_veg,indian_north,269,21.5,42.6,1.5,2.0,14.8,32.9,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777404
+493,almonds deluxe,snack,vegan,indian_south,372,1.8,37.2,24.0,10.0,4.2,62.2,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777407
+494,curd home style,side,veg,indian_north,320,6.0,57.1,7.6,9.6,8.3,164.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777410
+495,chana dal,protein,veg,global,335,7.0,51.9,11.1,8.1,12.7,159.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777412
+496,quinoa,staple,vegan,indian_south,407,23.8,44.6,14.9,3.5,6.9,9.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777415
+497,quinoa light,staple,vegan,indian_north,226,4.9,42.6,4.0,4.3,10.4,103.3,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777418
+498,brown rice home style,staple,veg,indian_north,322,15.7,55.8,4.0,1.3,3.6,140.1,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777420
+499,dosa,breakfast,veg,indian_regional,353,17.2,27.4,19.5,3.7,3.8,44.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777423
+500,brown rice home style,staple,veg,indian_south,253,10.8,41.0,5.1,9.9,13.6,32.8,various ingredients,https://source.unsplash.com/featured/?food,2026-04-22T16:46:46.777426

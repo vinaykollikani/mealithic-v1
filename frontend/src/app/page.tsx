@@ -473,7 +473,7 @@ export default function LandingPage() {
               ].map((meal, idx) => (
                 <div
                   key={idx}
-                  className="bg-card rounded-2xl p-6 border shadow-sm border-border hover:border-primary transition-colors relative overflow-hidden group shadow-sm"
+                  className="bg-card rounded-2xl p-6 border shadow-sm border-border hover:border-primary transition-colors relative overflow-hidden group"
                 >
                   <div className="absolute top-0 right-0 w-24 h-24 bg-accent/20 rounded-bl-full -mr-4 -mt-4 transition-transform group-hover:scale-110"></div>
                   <div className="text-sm font-semibold text-primary mb-1">

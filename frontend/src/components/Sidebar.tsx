@@ -25,7 +25,7 @@ export default function Sidebar({ activePage }: SidebarProps) {
   ];
 
   return (
-    <aside className="w-[220px] bg-sidebar border-r border-border hidden md:flex flex-col fixed h-full z-20 shadow-sm">
+    <aside className="w-55 bg-sidebar border-r border-border hidden md:flex flex-col fixed h-full z-20 shadow-sm">
       <div className="p-6 flex items-center gap-2">
         <div className="bg-background p-2 rounded-lg">
           <LayoutDashboard className="w-6 h-6 text-foreground" />

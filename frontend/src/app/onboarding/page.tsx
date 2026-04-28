@@ -7,7 +7,7 @@ import {
   savePreferences,
   saveConditions,
   completeOnboard,
-  generateMealPlan,
+  generateMealPlanFromOnboarding as generateMealPlan,
 } from '@/services/api';
 
 const TOTAL_STEPS = 7;
@@ -172,7 +172,7 @@ export default function MealithicOnboarding() {
 
       {/* MAIN */}
       <main className="flex-1 bg-linear-to-br from-[#1a5c46] to-[#001710] flex items-start justify-center px-4 py-8 md:p-10">
-        <div className="w-full max-w-[920px]">
+        <div className="w-full max-w-230">
           
           {/* Progress Section */}
           <div className="mb-7">
@@ -202,14 +202,14 @@ export default function MealithicOnboarding() {
 
           {/* Main Card */}
           <div className="bg-transparent rounded-[24px] md:rounded-[28px] overflow-hidden shadow-[0_40px_80px_rgba(0,0,0,0.3)] border border-white/10">
-            <div className="grid grid-cols-1 md:grid-cols-[2fr_3fr] min-h-[520px]">
+            <div className="grid grid-cols-1 md:grid-cols-[2fr_3fr] min-h-130">
               
               {/* LEFT PANEL */}
               <div className="relative overflow-hidden bg-primary hidden md:block">
                 <img src={meta.img} alt="" className="absolute inset-0 w-full h-full object-cover opacity-50" />
                  <div className="absolute inset-0 bg-linear-to-t from-[#001710]/95 via-[#001710]/60 to-[#001710]/30" />
                 <div className="relative z-10 flex flex-col justify-end h-full p-8">
-                  <div className="w-9 h-[3px] bg-primary rounded-full mb-3.5" />
+                  <div className="w-9 h-0.75 bg-primary rounded-full mb-3.5" />
                   <h3 className="font-headline text-[20px] font-extrabold text-white mb-2 leading-tight">{meta.panelTitle}</h3>
                   <p className="text-[13px] text-primary/75 leading-relaxed">{meta.panelDesc}</p>
                 </div>
@@ -329,7 +329,7 @@ export default function MealithicOnboarding() {
                           </span>
                         ))}
                       </div>
-                      <div className="max-h-[280px] overflow-y-auto pr-1 cond-scroll flex flex-col gap-1.5">
+                      <div className="max-h-70 overflow-y-auto pr-1 cond-scroll flex flex-col gap-1.5">
                         {(CONDITION_MAP[state._activeCat] || []).map(cond => (
                           <div key={cond} onClick={() => toggleCond(cond)} className={`p-3 rounded-xl flex justify-between items-start cursor-pointer border-[1.5px] transition-all ${state.selectedConditions.includes(cond) ? 'bg-background border-primary' : 'bg-transparent border-transparent hover:bg-background hover:border-[#2da084]/30'}`}>
                             <p className="font-headline text-[13px] font-bold text-foreground pt-0.5">{cond}</p>
@@ -518,7 +518,7 @@ export default function MealithicOnboarding() {
             </div>
           </div>
 
-          <p className="text-center text-[11px] text-white/40 mt-5 max-w-[500px] mx-auto leading-relaxed">
+          <p className="text-center text-[11px] text-white/40 mt-5 max-w-125 mx-auto leading-relaxed">
             {meta.note}
           </p>
 

@@ -114,6 +114,46 @@ export const getUserProfile = async () => {
 };
 
 // ----------------------------
+// ONBOARDING & PROFILE UPDATES
+// ----------------------------
+export const saveProfile = async (data: any) => {
+  const res = await api.post("/onboarding/profile", data);
+  profileCache = null; // Clear cache to reflect updates
+  return handle(res);
+};
+
+export const savePreferences = async (data: any) => {
+  const res = await api.post("/onboarding/preferences", data);
+  profileCache = null;
+  return handle(res);
+};
+
+export const saveConditions = async (data: any) => {
+  const res = await api.post("/onboarding/conditions", data);
+  profileCache = null;
+  return handle(res);
+};
+
+export const completeOnboard = async () => {
+  const res = await api.post("/onboarding/complete");
+  profileCache = null;
+  return handle(res);
+};
+
+export const generateMealPlanFromOnboarding = async () => {
+  const res = await api.get("/meals/plan");
+  return handle(res);
+};
+
+// ----------------------------
+// NUTRITION
+// ----------------------------
+export const getNutritionExplanation = async () => {
+  const res = await api.get("/nutrition/explanation");
+  return handle(res);
+};
+
+// ----------------------------
 // RECIPE
 // ----------------------------
 export const generateRecipe = async (meal_id: number) => {

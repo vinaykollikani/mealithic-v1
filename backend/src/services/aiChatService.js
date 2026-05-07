@@ -1,8 +1,10 @@
 // backend/src/services/aiChatService.js
-const { GoogleGenerativeAI } = require('@google/generative-ai');
-const { supabase } = require('../config/supabase');
+// Migrated from Gemini to Groq API
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+'use strict';
+
+const { generateAIResponse } = require('./groqService');
+const { supabase } = require('../config/supabase');
 
 async function chat(userId, question, conversationHistory = []) {
   const [
@@ -20,7 +22,7 @@ async function chat(userId, question, conversationHistory = []) {
     .filter(Boolean)
     .join(', ') || 'none reported';
 
-  const constraints   = cr?.constraints_json || {};
+  const constraints = cr?.constraints_json || {};
   const calorieTarget = constraints.target_calories || 2000;
 
   const systemContext = `
@@ -34,16 +36,16 @@ User profile:
 - Activity level: ${profile?.activity_level || 'moderate'}
 - Daily calorie target: ${calorieTarget} kcal
 - Diet style: ${profile?.diet_style || 'no restriction'}
-- Preferred cuisine: ${profile?.cuisine || 'Indian'}
+- Preferred cuisine: ${Array.isArray(profile?.cuisine) ? profile.cuisine.join(', ') : profile?.cuisine || 'Indian'}
 - Medical conditions: ${conditionNames}
 
 Active constraints:
-${constraints.carbs_max_g   ? `- Max carbohydrates: ${constraints.carbs_max_g}g/day`   : ''}
-${constraints.sugar_max_g   ? `- Max sugar: ${constraints.sugar_max_g}g/day`            : ''}
-${constraints.sodium_max_mg ? `- Max sodium: ${constraints.sodium_max_mg}mg/day`        : ''}
-${constraints.fat_max_g     ? `- Max fat: ${constraints.fat_max_g}g/day`               : ''}
-${constraints.fiber_min_g   ? `- Min fiber: ${constraints.fiber_min_g}g/day`           : ''}
-${constraints.protein_min_g ? `- Min protein: ${constraints.protein_min_g}g/day`       : ''}
+${constraints.carbs_max_g ? `- Max carbohydrates: ${constraints.carbs_max_g}g/day` : ''}
+${constraints.sugar_max_g ? `- Max sugar: ${constraints.sugar_max_g}g/day` : ''}
+${constraints.sodium_max_mg ? `- Max sodium: ${constraints.sodium_max_mg}mg/day` : ''}
+${constraints.fat_max_g ? `- Max fat: ${constraints.fat_max_g}g/day` : ''}
+${constraints.fiber_min_g ? `- Min fiber: ${constraints.fiber_min_g}g/day` : ''}
+${constraints.protein_min_g ? `- Min protein: ${constraints.protein_min_g}g/day` : ''}
 
 Guidelines:
 - Personalize advice to this specific user's conditions
@@ -54,30 +56,42 @@ Guidelines:
 - Never diagnose or prescribe medications — you are a nutrition guide only
 `.trim();
 
-  // FIX C-08: Correct model name + conversation history support
   try {
-    // FIX C-08: was 'gemini-flash-latest' (invalid) → now 'gemini-1.5-flash'
-    const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
-    const chat  = model.startChat({
-      history: [
-        // System context as first user message (Gemini pattern for system prompt)
-        { role: 'user',  parts: [{ text: systemContext }] },
-        { role: 'model', parts: [{ text: 'Understood. I am ready to help with personalized nutrition advice.' }] },
-        // Inject prior conversation turns
-        ...conversationHistory.map(msg => ({
-          role:  msg.role === 'assistant' ? 'model' : 'user',
-          parts: [{ text: msg.content }],
-        })),
-      ],
+    // Build full message history for context
+    const messages = [];
+    
+    // Add prior conversation
+    for (const msg of conversationHistory) {
+      messages.push(`${msg.role === 'assistant' ? 'Assistant' : 'User'}: ${msg.content}`);
+    }
+    
+    const fullPrompt = `${systemContext}
+
+Previous conversation:
+${messages.length > 0 ? messages.join('\n') : '(no prior messages)'}
+
+User question: ${question}`;
+
+    const response = await generateAIResponse(fullPrompt, {
+      system: systemContext,
+      temperature: 0.7,
+      max_tokens: 800,
     });
 
-    const result = await chat.sendMessage(question);
+    if (!response) {
+      console.warn('[aiChat] Groq response null - using fallback');
+      return {
+        answer: `I'm unable to process your question right now. Based on your profile (${conditionNames}), please follow your prescribed dietary guidelines and consult your nutritionist.`,
+        context: { conditions: conditionNames, calorie_target: calorieTarget, fallback: true },
+      };
+    }
+
     return {
-      answer:  result.response.text(),
+      answer: response.trim(),
       context: { conditions: conditionNames, calorie_target: calorieTarget },
     };
   } catch (err) {
-    console.error('Gemini chatbot error:', err);
+    console.error('[aiChat] Error:', err.message);
     return {
       answer: `I'm unable to process your question right now. Based on your profile (${conditionNames}), please follow your prescribed dietary guidelines and consult your nutritionist.`,
       context: { error: true, message: err.message },

@@ -1,45 +1,8 @@
-// backend/src/services/cacheService.js
+// services/cacheService.js
+// BUG-21 fix: Was a competing cache implementation alongside utils/cache.js.
+//             Now a thin shim that re-exports the canonical cache from utils/cache.js.
+//             Any code that imports cacheService gets the same singleton.
 
-const cache = new Map();
+const cache = require('../utils/cache');
 
-/**
- * Create a cache key from user + constraints
- */
-function createKey(userId, constraints) {
-  return `${userId}_${JSON.stringify(constraints)}`;
-}
-
-/**
- * Get cached data
- */
-function get(key) {
-  const entry = cache.get(key);
-
-  if (!entry) return null;
-
-  // Expire after 1 hour
-  if (Date.now() > entry.expiry) {
-    cache.delete(key);
-    return null;
-  }
-
-  entry.hits++;
-  return entry.data;
-}
-
-/**
- * Set cache
- */
-function set(key, data, ttl = 60 * 60 * 1000) {
-  cache.set(key, {
-    data,
-    expiry: Date.now() + ttl,
-    hits: 0
-  });
-}
-
-module.exports = {
-  createKey,
-  get,
-  set
-};
+module.exports = cache;

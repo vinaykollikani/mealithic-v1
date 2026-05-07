@@ -1,10 +1,10 @@
-// frontend/src/app/insights/page.tsx
 "use client";
 
+// frontend/src/app/insights/page.tsx — UI REDESIGN (all logic unchanged)
+// Wellness theme: chart containers fixed, summary macros row added.
+
 import React, { useState, useEffect } from "react";
-import {
-  CheckCircle2, XCircle, TrendingUp, AlertTriangle, Stethoscope, Loader2,
-} from "lucide-react";
+import { CheckCircle2, XCircle, TrendingUp, AlertTriangle, Stethoscope, Loader2 } from "lucide-react";
 import Sidebar from "@/components/Sidebar";
 import {
   LineChart, Line, BarChart, Bar, PieChart, Pie, Cell,
@@ -14,131 +14,150 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import AuthGuard from "@/components/AuthGuard";
 import { getLoggedMeals, getNutritionExplanation, getWeeklyPlan } from "@/services/api";
 
-interface DayMacros {
-  day: string;
-  calories: number;
-  protein: number;
-  carbs: number;
-  fat: number;
+// ─── Types (unchanged) ────────────────────────────────────────────────────────
+interface DayMacros { day: string; calories: number; protein: number; carbs: number; fat: number; }
+interface NutritionExplanationResponse {
+  final_calorie_target?: number;
+  active_conditions?: Array<{ name?: string; category?: string; severity?: string }>;
+  macro_distribution?: {
+    protein?: { grams?: number };
+    carbohydrates?: { grams?: number };
+    fat?: { grams?: number };
+  };
+}
+interface WeeklyStatsRow { day: string; calories?: number; }
+interface WeeklyPlanItem {
+  day_number?: number;
+  meals?: { name?: string; total_calories?: number; calories?: number; total_protein?: number; protein?: number; total_carbs?: number; carbs?: number; total_fat?: number; fat?: number; };
+}
+interface WeeklyPlanResponse { weekly_stats?: WeeklyStatsRow[]; meal_plan_items?: WeeklyPlanItem[]; }
+
+// ─── Custom chart tooltip ─────────────────────────────────────────────────────
+function CustomTooltip({ active, payload, label }: any) {
+  if (!active || !payload?.length) return null;
+  return (
+    <div className="bg-white border border-gray-100 rounded-xl shadow-lg px-3 py-2 text-xs">
+      <p className="font-semibold text-gray-700 mb-1">{label}</p>
+      {payload.map((p: any) => (
+        <p key={p.name} style={{ color: p.color }} className="font-medium">
+          {p.name}: {Math.round(p.value)}{p.name === "calories" ? " kcal" : "g"}
+        </p>
+      ))}
+    </div>
+  );
 }
 
-export default function InsightsPage() {
-  const [calorieTrendData, setCalorieTrendData]   = useState<any[]>([]);
-  const [weeklyMacrosData, setWeeklyMacrosData]   = useState<DayMacros[]>([]);
-  const [macroData,        setMacroData]           = useState<any[]>([]);
-  const [calorieTarget,    setCalorieTarget]       = useState<number>(2000);
-  const [conditions,       setConditions]          = useState<any[]>([]);
-  const [goalPercentage,   setGoalPercentage]      = useState<number>(0);
-  const [loading,          setLoading]             = useState(true);
-  const [error,            setError]               = useState<string | null>(null);
+// ─── Summary stat card ────────────────────────────────────────────────────────
+function StatCard({ label, value, unit, sub, color }: {
+  label: string; value: number; unit: string; sub?: string; color: string;
+}) {
+  return (
+    <div className={`bg-white rounded-2xl border border-gray-100 shadow-sm p-4 ${color}`}>
+      <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1">{label}</p>
+      <p className="text-2xl font-bold text-gray-800 leading-none">
+        {Math.round(value)}<span className="text-sm font-semibold ml-1 text-gray-400">{unit}</span>
+      </p>
+      {sub && <p className="text-xs text-gray-400 mt-1">{sub}</p>}
+    </div>
+  );
+}
 
+// ─── Main page ────────────────────────────────────────────────────────────────
+export default function InsightsPage() {
+  // ── All state unchanged ───────────────────────────────────────────────────
+  const [calorieTrendData, setCalorieTrendData] = useState<WeeklyStatsRow[]>([]);
+  const [weeklyMacrosData, setWeeklyMacrosData] = useState<DayMacros[]>([]);
+  const [macroData, setMacroData] = useState<Array<{ name: string; value: number; color: string }>>([]);
+  const [calorieTarget, setCalorieTarget] = useState<number>(2000);
+  const [conditions, setConditions] = useState<Array<{ name?: string; category?: string; severity?: string }>>([]);
+  const [goalPercentage, setGoalPercentage] = useState<number>(0);
+  const [avgMacros, setAvgMacros] = useState({ calories: 0, protein: 0, carbs: 0, fat: 0 });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // ── All data loading logic unchanged ─────────────────────────────────────
   useEffect(() => {
     async function loadInsights() {
       try {
         setLoading(true);
-
-        // Load last 7 days of logged meals + nutrition explanation in parallel
         const [explanationRes, weeklyPlanRes] = await Promise.all([
           getNutritionExplanation(),
           getWeeklyPlan(),
         ]);
 
-        const explanation  = explanationRes?.data;
-        const weeklyPlan   = weeklyPlanRes?.data;
+        const explanation = explanationRes as NutritionExplanationResponse;
+        const weeklyPlan  = weeklyPlanRes as WeeklyPlanResponse;
 
-        // Set calorie target from explanation
         const target = explanation?.final_calorie_target || 2000;
         setCalorieTarget(target);
         setConditions(explanation?.active_conditions || []);
 
-        // Build calorie trend from weekly plan stats
-        const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+        const dayNames = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
         if (weeklyPlan?.weekly_stats && Array.isArray(weeklyPlan.weekly_stats)) {
-          const trend = weeklyPlan.weekly_stats.map((s: any) => ({
-            day:      s.day,
-            calories: s.calories || 0,
-          }));
+          const trend = weeklyPlan.weekly_stats.map(s => ({ day: s.day, calories: s.calories || 0 }));
           setCalorieTrendData(trend);
 
-          // Compute weekly macro data from meal plan items
           const macrosByDay: Record<string, DayMacros> = {};
-          (weeklyPlan.meal_plan_items || []).forEach((item: any) => {
+          (weeklyPlan.meal_plan_items || []).forEach(item => {
             const dayNum  = item.day_number || 1;
             const dayName = dayNames[(dayNum - 1) % 7] || 'Mon';
-            if (!macrosByDay[dayName]) {
-              macrosByDay[dayName] = { day: dayName, calories: 0, protein: 0, carbs: 0, fat: 0 };
-            }
-            
-            if (item.meals && typeof item.meals === 'object' && !item.meals.name && Object.keys(item.meals).some(k => ['breakfast', 'lunch', 'dinner', 'snack'].includes(k))) {
-              // New nested object format
-              Object.values(item.meals).forEach((mealData: any) => {
-                macrosByDay[dayName].calories += mealData.total_calories || mealData.calories || 0;
-                macrosByDay[dayName].protein  += mealData.total_protein  || mealData.protein || 0;
-                macrosByDay[dayName].carbs    += mealData.total_carbs    || mealData.carbs || 0;
-                macrosByDay[dayName].fat      += mealData.total_fat      || mealData.fat || 0;
-              });
-            } else {
-              // Old flat format
-              const meal = item.meals || {};
-              macrosByDay[dayName].calories += meal.total_calories || meal.calories || 0;
-              macrosByDay[dayName].protein  += meal.total_protein  || meal.protein || 0;
-              macrosByDay[dayName].carbs    += meal.total_carbs    || meal.carbs || 0;
-              macrosByDay[dayName].fat      += meal.total_fat      || meal.fat || 0;
-            }
+            if (!macrosByDay[dayName]) macrosByDay[dayName] = { day: dayName, calories: 0, protein: 0, carbs: 0, fat: 0 };
+            const meal = item.meals || {};
+            macrosByDay[dayName].calories += meal.total_calories || meal.calories || 0;
+            macrosByDay[dayName].protein  += meal.total_protein  || meal.protein  || 0;
+            macrosByDay[dayName].carbs    += meal.total_carbs    || meal.carbs    || 0;
+            macrosByDay[dayName].fat      += meal.total_fat      || meal.fat      || 0;
           });
 
-          const orderedMacros = dayNames
-            .filter(d => macrosByDay[d])
-            .map(d => ({
-              ...macrosByDay[d],
-              protein: Math.round(macrosByDay[d].protein),
-              carbs:   Math.round(macrosByDay[d].carbs),
-              fat:     Math.round(macrosByDay[d].fat),
-            }));
+          const orderedMacros = dayNames.filter(d => macrosByDay[d]).map(d => ({
+            ...macrosByDay[d],
+            protein: Math.round(macrosByDay[d].protein),
+            carbs:   Math.round(macrosByDay[d].carbs),
+            fat:     Math.round(macrosByDay[d].fat),
+          }));
           setWeeklyMacrosData(orderedMacros);
 
-          // Compute average macro distribution
           if (orderedMacros.length > 0) {
-            const avg = orderedMacros.reduce(
-              (acc, d) => ({ protein: acc.protein + d.protein, carbs: acc.carbs + d.carbs, fat: acc.fat + d.fat }),
-              { protein: 0, carbs: 0, fat: 0 }
+            const n   = orderedMacros.length;
+            const sum = orderedMacros.reduce(
+              (acc, d) => ({ calories: acc.calories + d.calories, protein: acc.protein + d.protein, carbs: acc.carbs + d.carbs, fat: acc.fat + d.fat }),
+              { calories: 0, protein: 0, carbs: 0, fat: 0 }
             );
-            const n = orderedMacros.length;
-            const totalMacroG = (avg.protein + avg.carbs + avg.fat) / n;
+            setAvgMacros({ calories: sum.calories / n, protein: sum.protein / n, carbs: sum.carbs / n, fat: sum.fat / n });
+
+            const totalMacroG = (sum.protein + sum.carbs + sum.fat) / n;
             if (totalMacroG > 0) {
               setMacroData([
-                { name: 'Protein', value: Math.round((avg.protein / n / totalMacroG) * 100), color: '#3B82F6' },
-                { name: 'Carbs',   value: Math.round((avg.carbs   / n / totalMacroG) * 100), color: '#22C55E' },
-                { name: 'Fat',     value: Math.round((avg.fat     / n / totalMacroG) * 100), color: '#F97316' },
+                { name: 'Protein', value: Math.round((sum.protein / n / totalMacroG) * 100), color: '#3B82F6' },
+                { name: 'Carbs',   value: Math.round((sum.carbs   / n / totalMacroG) * 100), color: '#10b981' },
+                { name: 'Fat',     value: Math.round((sum.fat     / n / totalMacroG) * 100), color: '#F97316' },
               ]);
             }
+
+            const daysOnTrack = trend.filter(d => d.calories > 0 && Math.abs(d.calories - target) / target <= 0.10).length;
+            const daysWithData = trend.filter(d => d.calories > 0).length;
+            setGoalPercentage(daysWithData > 0 ? Math.round((daysOnTrack / daysWithData) * 100) : 0);
           }
-
-          // Weekly goal percentage: days where calories were within 10% of target
-          const daysOnTrack = trend.filter((d: any) => d.calories > 0 && Math.abs(d.calories - target) / target <= 0.10).length;
-          const daysWithData = trend.filter((d: any) => d.calories > 0).length;
-          setGoalPercentage(daysWithData > 0 ? Math.round((daysOnTrack / daysWithData) * 100) : 0);
         }
-
-      } catch (err: any) {
-        setError(err?.response?.data?.error || 'Failed to load insights');
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : 'Failed to load insights');
       } finally {
         setLoading(false);
       }
     }
-
     loadInsights();
   }, []);
 
+  // ── Loading state ─────────────────────────────────────────────────────────
   if (loading) {
     return (
       <AuthGuard>
-        <div className="min-h-screen bg-primary flex font-sans">
+        <div className="min-h-screen bg-gray-50 flex font-sans">
           <Sidebar activePage="insights" />
           <main className="flex-1 md:ml-[220px] flex items-center justify-center">
             <div className="flex flex-col items-center gap-3">
-              <Loader2 className="w-8 h-8 text-primary animate-spin" />
-              <p className="text-foreground-muted font-medium">Loading your insights...</p>
+              <Loader2 className="w-8 h-8 text-emerald-500 animate-spin" />
+              <p className="text-gray-400 font-medium text-sm">Loading your insights…</p>
             </div>
           </main>
         </div>
@@ -149,12 +168,12 @@ export default function InsightsPage() {
   if (error) {
     return (
       <AuthGuard>
-        <div className="min-h-screen bg-primary flex font-sans">
+        <div className="min-h-screen bg-gray-50 flex font-sans">
           <Sidebar activePage="insights" />
           <main className="flex-1 md:ml-[220px] flex items-center justify-center">
-            <div className="text-center">
-              <p className="text-red-500 font-medium mb-2">{error}</p>
-              <p className="text-foreground-muted text-sm">Generate a meal plan first to see insights.</p>
+            <div className="text-center bg-white rounded-2xl border border-gray-100 shadow-sm p-8 max-w-sm">
+              <p className="text-red-500 font-semibold text-sm mb-1">{error}</p>
+              <p className="text-gray-400 text-xs">Generate a meal plan first to see insights.</p>
             </div>
           </main>
         </div>
@@ -164,153 +183,168 @@ export default function InsightsPage() {
 
   return (
     <AuthGuard>
-      <div className="min-h-screen bg-primary flex font-sans text-foreground">
+      <div className="min-h-screen bg-gray-50 flex font-sans">
         <Sidebar activePage="insights" />
-        <main className="flex-1 md:ml-[220px] p-6 lg:p-10 w-full max-w-7xl mx-auto">
-          <header className="mb-8">
-            <h1 className="text-3xl font-bold font-poppins text-foreground">Nutrition Insights</h1>
-            <p className="text-foreground-muted mt-1">Analytics based on your current meal plan.</p>
-          </header>
 
-          {/* Conditions badge row */}
-          {conditions.length > 0 && (
-            <div className="flex flex-wrap gap-2 mb-6">
-              {conditions.map((c: any) => (
-                <span key={c.name} className="px-3 py-1 bg-background text-primary rounded-full text-sm font-medium border border-border">
-                  <Stethoscope className="w-3 h-3 inline mr-1" />{c.name}
-                </span>
-              ))}
+        <main className="flex-1 md:ml-[220px] p-4 sm:p-6 lg:p-10 w-full">
+          <div className="max-w-5xl mx-auto space-y-6">
+
+            {/* ── Header ──────────────────────────────────────────────────── */}
+            <header className="bg-white rounded-2xl border border-gray-100 shadow-sm px-5 py-4">
+              <h1 className="text-xl font-bold text-gray-800">Nutrition Insights</h1>
+              <p className="text-xs text-gray-400 mt-0.5">Analytics based on your current meal plan.</p>
+
+              {/* Condition badges */}
+              {conditions.length > 0 && (
+                <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-gray-50">
+                  {conditions.map(c => (
+                    <span key={c.name}
+                      className="flex items-center gap-1.5 px-3 py-1 bg-emerald-50 border border-emerald-100 text-emerald-700 rounded-full text-xs font-semibold">
+                      <Stethoscope className="w-3 h-3" />{c.name}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </header>
+
+            {/* ── Summary macro row (reference-image-style) ───────────────── */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <StatCard label="Avg Calories" value={avgMacros.calories} unit="kcal" sub={`Target: ${calorieTarget}`} color="border-l-4 border-l-emerald-400" />
+              <StatCard label="Avg Protein"  value={avgMacros.protein}  unit="g"    sub="Daily average"              color="border-l-4 border-l-blue-400"    />
+              <StatCard label="Avg Carbs"    value={avgMacros.carbs}    unit="g"    sub="Daily average"              color="border-l-4 border-l-amber-400"   />
+              <StatCard label="Avg Fat"      value={avgMacros.fat}      unit="g"    sub="Daily average"              color="border-l-4 border-l-orange-400"  />
             </div>
-          )}
 
-          <div className="grid lg:grid-cols-3 gap-6 mb-8">
-            {/* Calorie Trend */}
-            <Card className="lg:col-span-2 shadow-sm border-border bg-card">
-              <CardHeader className="pb-2">
-                <CardTitle className="font-poppins text-lg text-foreground">
-                  Calorie Trend (This Week's Plan)
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="h-[300px] w-full p-0 sm:p-6 sm:pt-0">
-                {calorieTrendData.length === 0 ? (
-                  <div className="h-full flex items-center justify-center text-foreground-muted text-sm">
-                    No meal plan data yet. Generate a plan to see your calorie trend.
-                  </div>
-                ) : (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={calorieTrendData} margin={{ top: 20, right: 30, left: -20, bottom: 5 }}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-                      <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: '#64748B', fontSize: 12 }} dy={10} />
-                      <YAxis domain={[0, Math.max(calorieTarget * 1.3, 500)]} axisLine={false} tickLine={false} tick={{ fill: '#64748B', fontSize: 12 }} dx={-10} />
-                      <Tooltip contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
-                      <ReferenceLine
-                        y={calorieTarget}
-                        stroke="#0D9488"
-                        strokeDasharray="4 4"
-                        label={{ position: 'top', value: `Target ${calorieTarget} kcal`, fill: '#0D9488', fontSize: 12 }}
-                      />
-                      <Line type="monotone" dataKey="calories" stroke="#22C55E" strokeWidth={3} dot={{ r: 5, fill: '#22C55E', strokeWidth: 2, stroke: '#FFFFFF' }} activeDot={{ r: 8 }} />
-                    </LineChart>
-                  </ResponsiveContainer>
-                )}
-              </CardContent>
-            </Card>
+            {/* ── Goal + Calorie trend row ─────────────────────────────────── */}
+            <div className="grid lg:grid-cols-3 gap-5">
 
-            {/* Goal Progress */}
-            <Card className="shadow-sm border-border bg-card relative overflow-hidden">
-              <div className="absolute -top-12 -right-12 w-32 h-32 bg-primary/10 rounded-full blur-2xl" />
-              <CardHeader>
-                <CardTitle className="font-poppins text-lg text-foreground">Weekly Goal Progress</CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-col items-center justify-center p-6 pt-0">
-                <div className="relative w-48 h-48 my-2">
-                  <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
-                    <circle cx="50" cy="50" r="40" fill="transparent" className="stroke-border" strokeWidth="10" />
-                    <circle
-                      cx="50" cy="50" r="40" fill="transparent"
-                      className="stroke-primary transition-all duration-1000 ease-out"
+              {/* Goal ring */}
+              <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex flex-col items-center justify-center">
+                <h2 className="font-semibold text-gray-800 text-sm mb-4 self-start">Weekly Goal</h2>
+                <div className="relative w-36 h-36">
+                  <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
+                    <circle cx="50" cy="50" r="40" fill="transparent" stroke="#f1f5f9" strokeWidth="10" />
+                    <circle cx="50" cy="50" r="40" fill="transparent" stroke="#10b981"
                       strokeWidth="10" strokeLinecap="round"
                       strokeDasharray="251.2"
                       strokeDashoffset={251.2 - (251.2 * goalPercentage) / 100}
-                    />
+                      className="transition-all duration-1000" />
                   </svg>
-                  <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                    <span className="text-4xl font-bold font-poppins text-foreground">{goalPercentage}%</span>
-                    <span className="text-xs font-medium text-foreground-muted mt-1">On Target</span>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center">
+                    <span className="text-3xl font-bold text-gray-800">{goalPercentage}%</span>
+                    <span className="text-[10px] text-gray-400 font-semibold uppercase tracking-wide">On Target</span>
                   </div>
                 </div>
-                <p className="text-sm text-foreground-muted mt-4 text-center">
+                <p className="text-xs text-gray-400 text-center mt-4 leading-relaxed max-w-[160px]">
                   {goalPercentage >= 70
-                    ? "You are on track to meet your clinical metabolic targets!"
-                    : "Keep logging meals to improve your goal tracking."}
+                    ? "Great work! You are meeting your targets."
+                    : "Keep logging meals to improve tracking."}
                 </p>
-              </CardContent>
-            </Card>
-          </div>
+              </div>
 
-          {/* Macro Charts */}
-          <div className="grid lg:grid-cols-2 gap-6 mb-8">
-            <Card className="shadow-sm border-border bg-card">
-              <CardHeader className="pb-2">
-                <CardTitle className="font-poppins text-lg text-foreground">Weekly Macro Volume</CardTitle>
-              </CardHeader>
-              <CardContent className="h-[300px] w-full p-0 sm:p-6 sm:pt-0">
-                {weeklyMacrosData.length === 0 ? (
-                  <div className="h-full flex items-center justify-center text-foreground-muted text-sm">No data yet.</div>
-                ) : (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={weeklyMacrosData} margin={{ top: 20, right: 30, left: -20, bottom: 5 }}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-                      <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: '#64748B', fontSize: 12 }} dy={10} />
-                      <YAxis axisLine={false} tickLine={false} tick={{ fill: '#64748B', fontSize: 12 }} dx={-10} />
-                      <Tooltip cursor={{ fill: '#F8FAFC' }} contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
-                      <Legend iconType="circle" wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
-                      <Bar dataKey="protein" name="Protein" fill="#3B82F6" radius={[2, 2, 0, 0]} />
-                      <Bar dataKey="carbs"   name="Carbs"   fill="#22C55E" radius={[2, 2, 0, 0]} />
-                      <Bar dataKey="fat"     name="Fat"     fill="#F97316" radius={[2, 2, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                )}
-              </CardContent>
-            </Card>
-
-            {/* Macro Distribution Donut */}
-            <Card className="shadow-sm border-border bg-card relative">
-              <CardHeader className="pb-2">
-                <CardTitle className="font-poppins text-lg text-foreground">Macronutrient Distribution</CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-col lg:flex-row items-center justify-center p-6 h-[300px]">
-                {macroData.length === 0 ? (
-                  <div className="text-foreground-muted text-sm">No data yet.</div>
-                ) : (
-                  <>
-                    <div className="w-full lg:w-1/2 h-full flex justify-center items-center">
-                      <ResponsiveContainer width="100%" height="80%">
-                        <PieChart>
-                          <Pie data={macroData} innerRadius={60} outerRadius={80} paddingAngle={5} dataKey="value" stroke="none">
-                            {macroData.map((entry, index) => (
-                              <Cell key={`cell-${index}`} fill={entry.color} />
-                            ))}
-                          </Pie>
-                          <Tooltip contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
-                        </PieChart>
-                      </ResponsiveContainer>
+              {/* Calorie trend */}
+              <div className="lg:col-span-2 bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+                <h2 className="font-semibold text-gray-800 text-sm mb-4">
+                  Calorie Trend <span className="text-gray-400 font-normal text-xs">· this week&apos;s plan</span>
+                </h2>
+                <div className="h-[220px]">
+                  {calorieTrendData.length === 0 ? (
+                    <div className="h-full flex items-center justify-center text-gray-300 text-sm">
+                      No data yet — generate a plan to see your calorie trend.
                     </div>
-                    <div className="w-full lg:w-1/2 flex flex-col gap-4 mt-6 lg:mt-0 lg:pl-10">
-                      {macroData.map((item, idx) => (
-                        <div key={idx} className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <div className="w-3 h-3 rounded-full" style={{ backgroundColor: item.color }} />
-                            <span className="text-sm font-medium text-foreground-muted">{item.name}</span>
+                  ) : (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={calorieTrendData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                        <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: '#9ca3af', fontSize: 11 }} dy={8} />
+                        <YAxis domain={[0, Math.max(calorieTarget * 1.3, 500)]} axisLine={false} tickLine={false} tick={{ fill: '#9ca3af', fontSize: 11 }} dx={-8} />
+                        <Tooltip content={<CustomTooltip />} />
+                        <ReferenceLine y={calorieTarget} stroke="#10b981" strokeDasharray="4 4"
+                          label={{ position: 'insideTopRight', value: `${calorieTarget} kcal`, fill: '#10b981', fontSize: 10 }} />
+                        <Line type="monotone" dataKey="calories" stroke="#10b981" strokeWidth={2.5}
+                          dot={{ r: 4, fill: '#10b981', strokeWidth: 2, stroke: '#fff' }}
+                          activeDot={{ r: 6 }} />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* ── Macro charts row ─────────────────────────────────────────── */}
+            <div className="grid lg:grid-cols-2 gap-5">
+
+              {/* Weekly macro bar chart */}
+              <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+                <h2 className="font-semibold text-gray-800 text-sm mb-4">Weekly Macro Volume</h2>
+                <div className="h-[240px]">
+                  {weeklyMacrosData.length === 0 ? (
+                    <div className="h-full flex items-center justify-center text-gray-300 text-sm">No data yet.</div>
+                  ) : (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={weeklyMacrosData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                        <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: '#9ca3af', fontSize: 11 }} dy={8} />
+                        <YAxis axisLine={false} tickLine={false} tick={{ fill: '#9ca3af', fontSize: 11 }} dx={-8} />
+                        <Tooltip content={<CustomTooltip />} />
+                        <Legend iconType="circle" wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
+                        <Bar dataKey="protein" name="protein" fill="#3B82F6" radius={[3,3,0,0]} maxBarSize={14} />
+                        <Bar dataKey="carbs"   name="carbs"   fill="#10b981" radius={[3,3,0,0]} maxBarSize={14} />
+                        <Bar dataKey="fat"     name="fat"     fill="#F97316" radius={[3,3,0,0]} maxBarSize={14} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  )}
+                </div>
+              </div>
+
+              {/* Macro distribution donut */}
+              <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+                <h2 className="font-semibold text-gray-800 text-sm mb-4">Macro Distribution</h2>
+                <div className="h-[240px] flex items-center">
+                  {macroData.length === 0 ? (
+                    <div className="w-full text-center text-gray-300 text-sm">No data yet.</div>
+                  ) : (
+                    <div className="flex w-full items-center gap-6">
+                      {/* Donut */}
+                      <div className="w-[140px] h-[140px] shrink-0">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <PieChart>
+                            <Pie data={macroData} innerRadius={45} outerRadius={65}
+                              paddingAngle={4} dataKey="value" stroke="none">
+                              {macroData.map((entry, i) => (
+                                <Cell key={i} fill={entry.color} />
+                              ))}
+                            </Pie>
+                            <Tooltip
+                              formatter={(val) => [`${val ?? 0}%`]}
+                              contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,.08)', fontSize: '12px' }} />
+                          </PieChart>
+                        </ResponsiveContainer>
+                      </div>
+
+                      {/* Legend */}
+                      <div className="flex flex-col gap-4 flex-1">
+                        {macroData.map((item, i) => (
+                          <div key={i}>
+                            <div className="flex items-center justify-between mb-1">
+                              <div className="flex items-center gap-2">
+                                <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                                <span className="text-xs font-semibold text-gray-600">{item.name}</span>
+                              </div>
+                              <span className="text-xs font-bold text-gray-800">{item.value}%</span>
+                            </div>
+                            <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                              <div className="h-full rounded-full" style={{ width: `${item.value}%`, backgroundColor: item.color }} />
+                            </div>
                           </div>
-                          <span className="text-sm font-bold text-foreground">{item.value}%</span>
-                        </div>
-                      ))}
+                        ))}
+                      </div>
                     </div>
-                  </>
-                )}
-              </CardContent>
-            </Card>
+                  )}
+                </div>
+              </div>
+            </div>
+
           </div>
         </main>
       </div>

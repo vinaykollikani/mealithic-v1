@@ -74,7 +74,11 @@ export default function TemporaryConditionsPage() {
     
     try {
       setActivating(true);
-      const response = await activateTemporaryCondition(selectedConditionId, preview?.duration_days ?? 7);
+      const response = await activateTemporaryCondition({
+        condition_id: selectedConditionId,
+        duration_days: preview?.duration_days ?? 7,
+        confirmed: true,
+      });
       
       if (response.data?.success) {
         setShowPreview(false);

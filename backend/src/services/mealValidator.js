@@ -1,85 +1,138 @@
-// backend/src/services/mealValidator.js
+// services/mealValidator.js
+// FIX BUG-20: Validated against nested {calories:{min,max}} format
+//             After rule engine fix, constraints are flat {carbs_max_g, calories_max, ...}
+//             → validator never detected violations (always read undefined)
 
 /**
- * Validate full meal plan against constraints
+ * validateMeal
+ * Checks a meal's nutrition totals against flat constraint keys.
+ *
+ * @param {Object} mealTotals   - { calories, protein_g, carbs_g, fat_g, fiber_g, sodium_mg }
+ * @param {Object} constraints  - Flat: { calories_max, carbs_max_g, protein_min_g, ... }
+ * @returns {{ isValid: boolean, violations: string[] }}
  */
-function validateMealPlan(mealPlan, constraints) {
-  const errors = [];
+function validateMeal(mealTotals, constraints) {
+  if (!constraints || Object.keys(constraints).length === 0) {
+    return { isValid: true, violations: [] };
+  }
 
-  const total = mealPlan.totalNutrition;
+  const violations = [];
 
-  // =========================
-  // CALORIE CHECK
-  // =========================
-  if (constraints.calories) {
-    if (total.calories < constraints.calories.min) {
-      errors.push("Calories too low");
+  // Per-meal budget factors (daily constraints divided by meal count)
+  // Assumes 3 meals/day for per-meal budget; snacks use a smaller factor
+  const MEAL_FACTOR = 1 / 3;
+
+  // ── Calorie range ────────────────────────────────────────
+  if (constraints.calories_max != null) {
+    const maxPerMeal = constraints.calories_max * MEAL_FACTOR;
+    if ((mealTotals.calories || 0) > maxPerMeal) {
+      violations.push(
+        `Calories ${mealTotals.calories} exceeds per-meal max of ${Math.round(maxPerMeal)}`
+      );
     }
-    if (total.calories > constraints.calories.max) {
-      errors.push("Calories too high");
+  }
+  if (constraints.calories_min != null) {
+    const minPerMeal = constraints.calories_min * MEAL_FACTOR;
+    if ((mealTotals.calories || 0) < minPerMeal) {
+      violations.push(
+        `Calories ${mealTotals.calories} below per-meal min of ${Math.round(minPerMeal)}`
+      );
     }
   }
 
-  // =========================
-  // PROTEIN CHECK
-  // =========================
-  if (constraints.protein) {
-    if (total.protein < constraints.protein.min) {
-      errors.push("Protein too low");
+  // ── Carbohydrates ────────────────────────────────────────
+  if (constraints.carbs_max_g != null) {
+    const maxPerMeal = constraints.carbs_max_g * MEAL_FACTOR;
+    if ((mealTotals.carbs_g || 0) > maxPerMeal) {
+      violations.push(
+        `Carbs ${mealTotals.carbs_g}g exceeds per-meal max of ${Math.round(maxPerMeal)}g`
+      );
+    }
+  }
+  if (constraints.carbs_min_g != null) {
+    const minPerMeal = constraints.carbs_min_g * MEAL_FACTOR;
+    if ((mealTotals.carbs_g || 0) < minPerMeal) {
+      violations.push(
+        `Carbs ${mealTotals.carbs_g}g below per-meal min of ${Math.round(minPerMeal)}g`
+      );
     }
   }
 
-  // =========================
-  // CARBS CHECK (Diabetes)
-  // =========================
-  if (constraints.carbs) {
-    if (total.carbs > constraints.carbs.max) {
-      errors.push("Carbs too high");
+  // ── Protein ──────────────────────────────────────────────
+  if (constraints.protein_min_g != null) {
+    const minPerMeal = constraints.protein_min_g * MEAL_FACTOR;
+    if ((mealTotals.protein_g || 0) < minPerMeal) {
+      violations.push(
+        `Protein ${mealTotals.protein_g}g below per-meal min of ${Math.round(minPerMeal)}g`
+      );
+    }
+  }
+  if (constraints.protein_max_g != null) {
+    const maxPerMeal = constraints.protein_max_g * MEAL_FACTOR;
+    if ((mealTotals.protein_g || 0) > maxPerMeal) {
+      violations.push(
+        `Protein ${mealTotals.protein_g}g exceeds per-meal max of ${Math.round(maxPerMeal)}g`
+      );
     }
   }
 
-  // =========================
-  // SODIUM CHECK (Hypertension)
-  // =========================
-  if (constraints.sodium) {
-    if (total.sodium > constraints.sodium.max) {
-      errors.push("Sodium too high");
+  // ── Fat ──────────────────────────────────────────────────
+  if (constraints.fat_max_g != null) {
+    const maxPerMeal = constraints.fat_max_g * MEAL_FACTOR;
+    if ((mealTotals.fat_g || 0) > maxPerMeal) {
+      violations.push(
+        `Fat ${mealTotals.fat_g}g exceeds per-meal max of ${Math.round(maxPerMeal)}g`
+      );
     }
   }
 
-  // =========================
-  // SUGAR CHECK
-  // =========================
-  if (constraints.sugar) {
-    if (total.sugar > constraints.sugar.max) {
-      errors.push("Sugar too high");
+  // ── Fiber ────────────────────────────────────────────────
+  if (constraints.fiber_min_g != null) {
+    const minPerMeal = constraints.fiber_min_g * MEAL_FACTOR;
+    if ((mealTotals.fiber_g || 0) < minPerMeal) {
+      violations.push(
+        `Fiber ${mealTotals.fiber_g}g below per-meal min of ${Math.round(minPerMeal)}g`
+      );
     }
   }
 
-  // =========================
-  // FIBER CHECK
-  // =========================
-  if (constraints.fiber) {
-    if (total.fiber < constraints.fiber.min) {
-      errors.push("Fiber too low");
+  // ── Sodium ───────────────────────────────────────────────
+  if (constraints.sodium_max_mg != null) {
+    const maxPerMeal = constraints.sodium_max_mg * MEAL_FACTOR;
+    if ((mealTotals.sodium_mg || 0) > maxPerMeal) {
+      violations.push(
+        `Sodium ${mealTotals.sodium_mg}mg exceeds per-meal max of ${Math.round(maxPerMeal)}mg`
+      );
     }
   }
 
   return {
-    isValid: errors.length === 0,
-    errors
+    isValid: violations.length === 0,
+    violations,
   };
 }
 
 /**
- * Optional: validate per-meal (future improvement)
+ * validateDayPlan
+ * Validates daily totals against full-day constraints.
  */
-function validateSingleMeal(meal, constraints) {
-  // can extend later
-  return true;
+function validateDayPlan(dayTotals, constraints) {
+  const violations = [];
+
+  if (constraints.calories_max != null && (dayTotals.calories || 0) > constraints.calories_max) {
+    violations.push(`Daily calories ${dayTotals.calories} exceeds max ${constraints.calories_max}`);
+  }
+  if (constraints.calories_min != null && (dayTotals.calories || 0) < constraints.calories_min) {
+    violations.push(`Daily calories ${dayTotals.calories} below min ${constraints.calories_min}`);
+  }
+  if (constraints.carbs_max_g != null && (dayTotals.carbs_g || 0) > constraints.carbs_max_g) {
+    violations.push(`Daily carbs ${dayTotals.carbs_g}g exceeds max ${constraints.carbs_max_g}g`);
+  }
+  if (constraints.protein_min_g != null && (dayTotals.protein_g || 0) < constraints.protein_min_g) {
+    violations.push(`Daily protein ${dayTotals.protein_g}g below min ${constraints.protein_min_g}g`);
+  }
+
+  return { isValid: violations.length === 0, violations };
 }
 
-module.exports = {
-  validateMealPlan,
-  validateSingleMeal
-};
+module.exports = { validateMeal, validateDayPlan };

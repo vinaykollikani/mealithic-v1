@@ -1,47 +1,70 @@
-const { generateMealPlan } = require("../services/mealOrchestrator");
+// controllers/MealPlanController.js
+// Schema-corrected: plan_id (not id), meal_id (not id)
+'use strict';
 
-const getMealPlan = async (req, res) => {
-  try {
-    const user = {
-      id: req.user?.id || "guest",
-      conditions: req.user?.conditions || [],
-      preferences: req.user?.preferences || {}
-    };
+const { generateMealPlan } = require('../services/mealOrchestrator');
+const { supabase } = require('../config/supabase');
+const { sendSuccess, sendError } = require('../utils/responseHandler');
 
-    console.log("👉 Generating meal plan for user:", user);
+const MealPlanController = {
 
-    const result = await generateMealPlan(user);
+  async createPlan(req, res) {
+    try {
+      const userId = req.user?.id;
+      if (!userId) {
+        return sendError(res, 'User not authenticated', 401);
+      }
 
-    // ✅ fallback if result is broken
-    if (!result || !result.meals) {
-      return res.json({
-        success: true,
-        data: {
-          meals: {
-            breakfast: [],
-            lunch: [],
-            dinner: [],
-            snacks: []
-          },
-          totalNutrition: {}
-        }
-      });
+      const result = await generateMealPlan(userId);
+      return sendSuccess(res, result, 201);
+    } catch (err) {
+      console.error('[MealPlanController.createPlan]', err.message);
+      return sendError(res, err, 500);
     }
+  },
 
-    return res.json({
-      success: true,
-      data: result
-    });
+  async getLatestPlan(req, res) {
+    try {
+      const userId = req.user?.id;
+      if (!userId) {
+        return sendError(res, 'User not authenticated', 401);
+      }
 
-  } catch (error) {
-    console.error("🔥 MealPlan ERROR:", error.message);
-    console.error(error.stack);
+      const { data: plan, error } = await supabase
+        .from('meal_plans')
+        .select('plan_id, created_at, calorie_target, start_date, end_date')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
 
-    return res.status(500).json({
-      success: false,
-      error: error.message || "Meal generation failed"
-    });
-  }
+      if (error) {
+        console.error('[MealPlanController.getLatestPlan] Query error:', error.message);
+        return sendError(res, 'Failed to fetch plan', 500);
+      }
+
+      if (!plan) {
+        return sendError(res, 'No meal plan found', 404);
+      }
+
+      const { count } = await supabase
+        .from('meal_plan_items')
+        .select('item_id', { count: 'exact', head: true })
+        .eq('plan_id', plan.plan_id);
+
+      return sendSuccess(res, {
+        plan_id: plan.plan_id,
+        meals_generated: count || 0,
+        target_calories: plan.calorie_target,
+        created_at: plan.created_at,
+        start_date: plan.start_date,
+        end_date: plan.end_date,
+      });
+    } catch (err) {
+      console.error('[MealPlanController.getLatestPlan]', err.message);
+      return sendError(res, err, 500);
+    }
+  },
 };
 
-module.exports = { getMealPlan };
+module.exports = MealPlanController;

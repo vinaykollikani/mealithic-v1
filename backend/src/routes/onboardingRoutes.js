@@ -4,6 +4,7 @@ const router     = express.Router();
 const { protect } = require('../middleware/authMiddleware');
 const { supabase } = require('../config/supabase');
 const { recalculateAfterSettingsChange } = require('../services/userSettingsService');
+const { normalizeDietStyle } = require('../services/mealCompositionEngine');
 
 const GOAL_MAP = {
   'lose weight':      'weight_loss',
@@ -57,9 +58,17 @@ router.post('/profile', protect, async (req, res) => {
 
 router.post('/preferences', protect, async (req, res) => {
   const { diet_style, cuisine, meal_frequency } = req.body;
+  
+  let formattedCuisine = ['indian'];
+  if (Array.isArray(cuisine)) {
+    formattedCuisine = cuisine.map(c => String(c).toLowerCase().trim());
+  } else if (typeof cuisine === 'string') {
+    formattedCuisine = [cuisine.toLowerCase().trim()];
+  }
+
   const { error } = await supabase.from('user_profiles').update({
-    diet_style:     (diet_style || '').toLowerCase(),
-    cuisine,
+    diet_style:     normalizeDietStyle(diet_style),
+    cuisine:        formattedCuisine,
     meal_frequency: parseInt(meal_frequency) || 3,
     updated_at:     new Date().toISOString(),
   }).eq('id', req.user.id);

@@ -1,258 +1,131 @@
-// backend/src/services/aiMealService.js
+'use strict';
 
-const supabase = require("../config/supabase");
+const { generateMealSuggestions: generateMealSuggestionsGroq, generateInsight: generateInsightGroq } = require('./groqService');
+const { supabase } = require('../config/supabase');
+const { mapAIOutputToFoods, validateMappedMeal } = require('./foodMappingService');
+const { generateContentHash } = require('../utils/hashUtils');
 
-// If you're using Gemini, install:
-// npm install @google/generative-ai
-let genAI = null;
-try {
-  const { GoogleGenerativeAI } = require("@google/generative-ai");
-  genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-} catch (e) {
-  console.warn("Gemini SDK not installed. Falling back to DB only.");
+let aiDisabledUntil = 0;
+
+
+async function generateMealSuggestions({ profile, constraints, mealTypes }) {
+  const suggestions = await generateMealSuggestionsGroq(profile, constraints, mealTypes);
+  return suggestions;
 }
 
-/**
- * =========================
- * UTIL: Calculate Nutrition
- * =========================
- */
-function calculateNutrition(foods) {
-  return foods.reduce(
-    (acc, f) => {
-      acc.calories += f.calories || 0;
-      acc.protein += f.protein_g || 0;
-      acc.carbs += f.carbs_g || 0;
-      acc.fat += f.fat_g || 0;
-      acc.fiber += f.fiber_g || 0;
-      acc.sodium += f.sodium_mg || 0;
-      acc.sugar += f.sugar_g || 0;
-      return acc;
-    },
-    {
-      calories: 0,
-      protein: 0,
-      carbs: 0,
-      fat: 0,
-      fiber: 0,
-      sodium: 0,
-      sugar: 0,
-    },
-  );
-}
+function mapAIToFoods(aiMealPlan, allFoods) {
+  if (!aiMealPlan || typeof aiMealPlan !== 'object' || !Array.isArray(allFoods)) return {};
 
-/**
- * =========================
- * DB: Fetch foods by name list
- * =========================
- */
-
-async function fetchFoodsByNames(names) {
-  if (!names || names.length === 0) return [];
-
-  const normalized = names.map((n) => n.toLowerCase().trim());
-
-  const { data: rows, error } = await supabase.from("foods").select("*");
-
-  if (error) {
-    console.error("Error fetching foods:", error);
-    return [];
-  }
-
-  // 🔥 fuzzy match instead of exact match
-  const matched = rows.filter((food) =>
-    normalized.some((name) => food.name.toLowerCase().includes(name)),
-  );
-
-  return matched;
-}
-/**
- * =========================
- * DB: Fallback meal (templates)
- * =========================
- */
-async function getFallbackMeal() {
-  const { data: rows, error } = await supabase
-    .from("meal_templates")
-    .select("*")
-    .eq("is_safe_fallback", true)
-    .limit(1);
-
-  if (error || !rows || !rows.length) return null;
-
-  const tpl = rows[0];
-
-  // Expect tpl.items = { breakfast: [...], lunch: [...], ... }
-  return {
-    meals: tpl.items,
-    totalNutrition: tpl.nutrition,
-  };
-}
-
-/**
- * =========================
- * AI: Generate meal using Gemini
- * =========================
- */
-async function generateWithAI(user, constraints) {
-  if (!genAI || !process.env.GEMINI_API_KEY) {
-    throw new Error("AI not configured");
-  }
-
-  const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
-
-  const prompt = `
-You are a clinical nutrition system.
-
-Generate a 1-day meal plan with:
-- breakfast, lunch, dinner, snacks
-- Each meal must contain multiple items (carb + protein + fiber)
-
-Constraints:
-${JSON.stringify(constraints)}
-
-Rules:
-- Return ONLY JSON
-- Use realistic food names (Indian/global)
-- Keep sodium, sugar, carbs within limits
-
-Output format:
-{
-  "breakfast": ["food1","food2","food3"],
-  "lunch": ["food1","food2","food3","food4"],
-  "dinner": ["food1","food2","food3","food4"],
-  "snacks": ["food1","food2"]
-}
-`;
-
-  const result = await model.generateContent(prompt);
-  const text = result.response.text();
-
-  // Extract JSON safely
-  let parsed = null;
-  try {
-    const jsonMatch = text.match(/\{[\s\S]*\}/);
-    parsed = JSON.parse(jsonMatch ? jsonMatch[0] : text);
-  } catch (e) {
-    throw new Error("AI response parse failed");
-  }
-
-  return parsed;
-}
-
-/**
- * =========================
- * Convert AI output → DB foods
- * =========================
- */
-async function mapAIToFoods(aiMeals) {
-  const mapped = {};
-  let allFoods = [];
-
-  for (const mealType of Object.keys(aiMeals)) {
-    const names = aiMeals[mealType];
-    const foods = await fetchFoodsByNames(names);
-    mapped[mealType] = foods;
-    allFoods = allFoods.concat(foods);
-  }
-  mapped[mealType] =
-    foods.length > 0
-      ? foods
-      : names.map((n) => ({
-          name: n,
-          calories: 100,
-          protein: 5,
-          carbs: 15,
-          fat: 3,
-        }));
-  console.log("🧠 AI MEALS:", aiMeals);
-  console.log("🍽️ MAPPED FOODS:", mapped);
-  return {
-    meals: mapped,
-    totalNutrition: calculateNutrition(allFoods),
-  };
-}
-
-/**
- * =========================
- * MAIN: Generate Meal (AI + Fallback)
- * =========================
- */
-async function generateMealWithAI(user, constraints) {
-  try {
-    // 1. Try AI
-    const aiMeals = await generateWithAI(user, constraints);
-
-    // 2. Map AI output → DB foods
-    const mappedMeal = await mapAIToFoods(aiMeals);
-
-    // 3. Basic sanity check
-
-    const isEmpty = Object.values(mappedMeal.meals).every(
-      (arr) => !arr || arr.length === 0,
-    );
-
-    if (!mappedMeal || isEmpty) {
-      throw new Error("AI mapping failed");
+  const mappedPlan = {};
+  for (const [mealType, aiNames] of Object.entries(aiMealPlan)) {
+    const mappedFoods = mapAIOutputToFoods(aiNames, allFoods, mealType);
+    if (validateMappedMeal(mappedFoods)) {
+      mappedPlan[mealType] = mappedFoods;
+    } else {
+      console.warn(`[aiMealService] AI suggestions for ${mealType} failed validation. Discarding.`);
+      mappedPlan[mealType] = [];
     }
+  }
+  return mappedPlan;
+}
 
-    return mappedMeal;
+/**
+ * Asynchronously generates AI meals, maps them safely, and upserts them into the DB
+ * for future deterministic cache hits. Does not block the main generation pipeline.
+ */
+async function generateAndSeedAISuggestions(userId, profile, constraints, mealTypes, allFoods) {
+  try {
+    const suggestions = await generateMealSuggestions({ profile, constraints, mealTypes });
+    if (!suggestions) return;
+
+    const mappedPlan = mapAIToFoods(suggestions, allFoods);
+
+    for (const [mealType, foods] of Object.entries(mappedPlan)) {
+      if (!foods || foods.length === 0) continue;
+
+      const foodIds = foods.map(f => f.food_id);
+      const totals = foods.reduce((acc, f) => ({
+        total_calories: acc.total_calories + (f.calories || 0),
+        total_protein: acc.total_protein + (f.protein_g || 0),
+        total_carbs: acc.total_carbs + (f.carbs_g || 0),
+        total_fat: acc.total_fat + (f.fat_g || 0),
+        total_fiber: acc.total_fiber + (f.fiber_g || 0),
+        total_sugar: acc.total_sugar + (f.sugar_g || 0),
+        total_sodium: acc.total_sodium + (f.sodium_mg || 0),
+      }), { total_calories: 0, total_protein: 0, total_carbs: 0, total_fat: 0, total_fiber: 0, total_sugar: 0, total_sodium: 0 });
+
+      const mealData = {
+        name: foods.map(f => f.name).join(' + '),
+        meal_type: mealType,
+        diet_style: profile?.diet_style || 'veg',
+        cuisine: foods[0]?.cuisine || ['indian'],
+        item_names: foods.map(f => f.name),
+        food_ids: foodIds.map(String).join(','),
+        ...totals,
+        total_calories: Math.round(totals.total_calories),
+      };
+
+      mealData.content_hash = generateContentHash(mealData);
+
+      // Safe DB Upsert via Composition Engine (this seeds the cache for future)
+      const { supabase } = require('../config/supabase');
+      const insertPayload = { ...mealData };
+      // FIX: Include content_hash in payload so upsert can use it for conflict detection
+      insertPayload.content_hash = mealData.content_hash;
+      await supabase.from('meals').upsert(insertPayload, { onConflict: 'content_hash', ignoreDuplicates: false });
+      console.log(`[aiMealService] Successfully seeded AI meal for ${mealType} into DB.`);
+    }
   } catch (error) {
-    console.error("⚠️ AI failed, using fallback:", error.message);
+    console.error('[aiMealService] Background AI seeding failed:', error.message);
+  }
+}
 
-    return {
-      meals: {
-        breakfast: [
-          {
-            food_id: 1,
-            name: "Oats with Milk",
-            calories: 250,
-            protein: 12,
-            carbs: 40,
-            fat: 5,
-          },
-        ],
-        lunch: [
-          {
-            food_id: 2,
-            name: "Rice + Dal + Vegetables",
-            calories: 550,
-            protein: 20,
-            carbs: 80,
-            fat: 10,
-          },
-        ],
-        dinner: [
-          {
-            food_id: 3,
-            name: "Roti + Paneer Sabzi",
-            calories: 450,
-            protein: 22,
-            carbs: 50,
-            fat: 15,
-          },
-        ],
-        snacks: [
-          {
-            food_id: 4,
-            name: "Fruits + Nuts",
-            calories: 200,
-            protein: 5,
-            carbs: 25,
-            fat: 8,
-          },
-        ],
-      },
-      totalNutrition: {
-        calories: 1450,
-        protein: 59,
-        carbs: 195,
-        fat: 38,
-      },
-    };
+async function generateInsightsForPlan(planId, userId) {
+  if (Date.now() < aiDisabledUntil) return;
+
+  const { data: items, error } = await supabase
+    .from('meal_plan_items')
+    .select('meal_type, meals(meal_id, name, item_names, total_calories, total_protein, total_carbs, total_fat, total_fiber)')
+    .eq('plan_id', planId)
+    .limit(12);
+
+  if (error || !items?.length) {
+    if (error) console.warn('[aiMealService] insight load failed:', error.message);
+    return;
+  }
+
+  for (const item of items) {
+    const meal = item.meals;
+    if (!meal?.meal_id) continue;
+
+    try {
+      const insight = await generateInsightGroq(
+        meal.name,
+        meal.item_names || [],
+        {
+          calories: meal.total_calories,
+          protein: meal.total_protein,
+          carbs: meal.total_carbs,
+          fat: meal.total_fat,
+          fiber: meal.total_fiber,
+        }
+      );
+
+      if (insight) {
+        await supabase
+          .from('meals')
+          .update({ insight: insight.trim().slice(0, 500) })
+          .eq('meal_id', meal.meal_id);
+      }
+    } catch (err) {
+      console.warn('[aiMealService] Failed to generate insight for meal', meal.meal_id, ':', err.message);
+    }
   }
 }
 
 module.exports = {
-  generateMealWithAI,
+  generateMealSuggestions,
+  mapAIToFoods,
+  generateInsightsForPlan,
+  generateAndSeedAISuggestions,
 };

@@ -1,4 +1,8 @@
 // NEW: backend/src/services/nutritionDataService.js
+// Migrated from Gemini to Groq API for AI nutrition data estimation
+
+const { supabase } = require('../config/supabase');
+const { generateAIResponse } = require('./groqService');
 
 class NutritionDataService {
     constructor() {
@@ -70,13 +74,13 @@ class NutritionDataService {
         
         return {
             nutrition: {
-                calories: data.calories_per_100g,
-                protein_g: data.protein_per_100g,
-                carbs_g: data.carbs_per_100g,
-                fat_g: data.fat_per_100g,
-                fiber_g: data.fiber_per_100g || 0,
-                sodium_mg: data.sodium_per_100mg || 0,
-                sugar_g: data.sugar_per_100g || 0
+                calories: data.calories,
+                protein_g: data.protein_g,
+                carbs_g: data.carbs_g,
+                fat_g: data.fat_g,
+                fiber_g: data.fiber_g || 0,
+                sodium_mg: data.sodium_mg || 0,
+                sugar_g: data.sugar_g || 0
             },
             serving_size: 100,
             source: 'local_database',
@@ -153,17 +157,23 @@ class NutritionDataService {
 }
 
 Provide realistic values based on typical foods. If uncertain, use conservative estimates.`;
+
+            const response = await generateAIResponse(prompt, {
+              max_tokens: 200,
+              temperature: 0.5,
+            });
             
-            const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash-exp" });
-            const result = await model.generateContent(prompt);
-            const text = result.response.text();
-            
+            if (!response) {
+              console.warn('[NutritionDataService] Groq AI estimation returned null');
+              return null;
+            }
+
             // Parse JSON from response
-            const jsonMatch = text.match(/\{[\s\S]*\}/);
+            const jsonMatch = response.match(/\{[\s\S]*\}/);
             if (!jsonMatch) throw new Error('No JSON in AI response');
-            
+
             const nutrition = JSON.parse(jsonMatch[0]);
-            
+
             return {
                 nutrition: nutrition,
                 serving_size: 100,
@@ -171,7 +181,7 @@ Provide realistic values based on typical foods. If uncertain, use conservative 
                 confidence: 'low'
             };
         } catch (error) {
-            console.error('AI estimation error:', error);
+            console.error('[NutritionDataService] AI estimation error:', error.message);
             return null;
         }
     }

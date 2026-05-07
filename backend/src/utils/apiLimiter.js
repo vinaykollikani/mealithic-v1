@@ -1,33 +1,30 @@
 // backend/src/utils/apiLimiter.js
+// NOTE: Redis-backed rate limiting is not available in dev (redis/rate-limit-redis not installed).
+// Use middleware/rateLimiter.js instead — it uses express-rate-limit with in-memory store.
 
 const rateLimit = require('express-rate-limit');
-const RedisStore = require('rate-limit-redis');
-const redis = require('redis');
 
-const redisClient = redis.createClient({
-    url: process.env.REDIS_URL || 'redis://localhost:6379'
+// Gemini API rate limiter — simple in-memory store
+const geminiLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many AI requests, please try again later' },
 });
 
-// Gemini API rate limiter
-const geminiLimiter = {
-    windowMs: 60 * 1000, // 1 minute
-    max: 15, // 15 requests per minute
-    message: 'Too many AI requests, please try again later'
-};
-
-// Meal generation limiter (per user)
+// Meal generation limiter — 5 plans/hour (bypassed in dev)
 const mealGenerationLimiter = rateLimit({
-    store: new RedisStore({
-        client: redisClient,
-        prefix: 'meal_gen_limit:'
-    }),
-    windowMs: 60 * 60 * 1000, // 1 hour
-    max: 5, // 5 meal plans per hour per user
-    message: 'Meal generation limit reached. Please wait before generating another plan.',
-    keyGenerator: (req) => req.user.id
+  windowMs: 60 * 60 * 1000,
+  max: process.env.NODE_ENV === 'production' ? 5 : 100,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Meal generation limit reached. Please wait before generating another plan.' },
+  keyGenerator: (req) => req.user?.id || req.ip,
+  skip: (req) => process.env.NODE_ENV !== 'production',
 });
 
 module.exports = {
-    geminiLimiter,
-    mealGenerationLimiter
+  geminiLimiter,
+  mealGenerationLimiter,
 };

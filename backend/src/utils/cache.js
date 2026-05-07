@@ -1,102 +1,74 @@
-// backend/src/utils/cache.js
+// utils/cache.js
+// FIX BUG-13: Imported `node-cache` which was NOT in package.json → startup crash
+// FIX BUG-21: Two competing cache implementations — this is now the SINGLE canonical cache
+//             (cacheService.js re-exports from here; do not import node-cache anywhere)
 
-const { supabase } = require('../config/supabase');
-const NodeCache = require('node-cache');
+const DEFAULT_TTL_MS = 60 * 60 * 1000; // 1 hour
 
-class CacheManager {
-    constructor() {
-        // In-memory cache (for single-server)
-        this.memoryCache = new NodeCache({ 
-            stdTTL: 3600, // 1 hour
-            checkperiod: 600 // Cleanup every 10 minutes
-        });
-        
-        // Database cache (for multi-server)
-        this.dbCacheEnabled = true;
+class TTLCache {
+  constructor() {
+    this._store = new Map();
+  }
+
+  /**
+   * set(key, value, ttlMs?)
+   * Stores a value with an optional TTL (defaults to 1 hour).
+   */
+  set(key, value, ttlMs = DEFAULT_TTL_MS) {
+    const expiresAt = Date.now() + ttlMs;
+    this._store.set(key, { value, expiresAt });
+  }
+
+  /**
+   * get(key)
+   * Returns the value if present and not expired, otherwise null.
+   */
+  get(key) {
+    const entry = this._store.get(key);
+    if (!entry) return null;
+    if (Date.now() > entry.expiresAt) {
+      this._store.delete(key);
+      return null;
     }
-    
-    async get(key) {
-        // Try memory first
-        const memoryResult = this.memoryCache.get(key);
-        if (memoryResult) {
-            console.log(`✓ Cache HIT (memory): ${key}`);
-            return memoryResult;
-        }
-        
-        // Try database cache
-        if (this.dbCacheEnabled) {
-            const dbResult = await this.getFromDatabase(key);
-            if (dbResult) {
-                console.log(`✓ Cache HIT (database): ${key}`);
-                // Populate memory cache
-                this.memoryCache.set(key, dbResult);
-                return dbResult;
-            }
-        }
-        
-        console.log(`✗ Cache MISS: ${key}`);
-        return null;
+    return entry.value;
+  }
+
+  /**
+   * has(key)
+   */
+  has(key) {
+    return this.get(key) !== null;
+  }
+
+  /**
+   * delete(key)
+   */
+  delete(key) {
+    this._store.delete(key);
+  }
+
+  /**
+   * clear()
+   */
+  clear() {
+    this._store.clear();
+  }
+
+  /**
+   * size — number of non-expired entries
+   */
+  get size() {
+    this._evictExpired();
+    return this._store.size;
+  }
+
+  _evictExpired() {
+    const now = Date.now();
+    for (const [key, entry] of this._store.entries()) {
+      if (now > entry.expiresAt) this._store.delete(key);
     }
-    
-    async set(key, value, ttl = 3600) {
-        // Set in memory
-        this.memoryCache.set(key, value, ttl);
-        
-        // Set in database
-        if (this.dbCacheEnabled) {
-            await this.setInDatabase(key, value, ttl);
-        }
-    }
-    
-    async getFromDatabase(key) {
-        const { data, error } = await supabase
-            .from('meal_cache')
-            .select('meal_data, hit_count')
-            .eq('cache_key', key)
-            .gt('expires_at', new Date().toISOString())
-            .single();
-        
-        if (error || !data) return null;
-        
-        // Increment hit count
-        await supabase
-            .from('meal_cache')
-            .update({ hit_count: data.hit_count + 1 })
-            .eq('cache_key', key);
-        
-        return data.meal_data;
-    }
-    
-    async setInDatabase(key, value, ttl) {
-        const expiresAt = new Date(Date.now() + ttl * 1000);
-        
-        await supabase
-            .from('meal_cache')
-            .upsert({
-                cache_key: key,
-                meal_data: value,
-                expires_at: expiresAt.toISOString(),
-                hit_count: 0
-            });
-    }
-    
-    generateKey(userId, constraints) {
-        // Create deterministic cache key from constraints
-        const keyData = {
-            conditions: constraints.condition_ids?.sort(),
-            calories: `${constraints.daily_calories_min}-${constraints.daily_calories_max}`,
-            diet: constraints.diet_style
-        };
-        
-        const hash = this.hashObject(keyData);
-        return `meal_plan_${userId}_${hash}`;
-    }
-    
-    hashObject(obj) {
-        const crypto = require('crypto');
-        const str = JSON.stringify(obj);
-        return crypto.createHash('md5').update(str).digest('hex');
-    }
+  }
 }
 
-module.exports = { CacheManager };
+// Export a singleton instance
+module.exports = new TTLCache();

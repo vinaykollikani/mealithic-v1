@@ -1,33 +1,202 @@
-const express = require("express");
+'use strict';
+
+const express = require('express');
 const router = express.Router();
+const { supabase } = require('../config/supabase');
+const mealController = require('../controllers/mealController');
+const MealPlanController = require('../controllers/MealPlanController');
+const { summarizePlan } = require('../services/mealOrchestrator');
+const { sendSuccess, sendError, asyncHandler } = require('../utils/responseHandler');
 
-const { getMealPlan } = require("../controllers/MealPlanController");
+const authModule = require('../middleware/authMiddleware');
+const authenticateUser =
+  typeof authModule === 'function' ? authModule :
+  authModule.protect || authModule.authenticateUser || authModule.authenticate;
 
-// -----------------------------
-// MAIN MEAL PLAN (AI)
-// -----------------------------
-router.get("/plan", getMealPlan);
+if (!authenticateUser) {
+  throw new Error('[mealRoutes] Cannot resolve auth middleware export.');
+}
 
-// -----------------------------
-// WEEKLY PLAN (TEMP MOCK)
-// -----------------------------
-router.get("/weekly", async (req, res) => {
-  return res.json({
-    success: true,
-    data: {
-      meal_plan_items: []
-    }
+router.use(authenticateUser);
+
+function computeWeeklyStats(items) {
+  const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const stats = dayNames.map(day => ({ day, calories: 0, protein: 0, carbs: 0, fat: 0 }));
+
+  for (const item of items || []) {
+    const idx = Math.max(0, Math.min(6, Number(item.day_number || 1) - 1));
+    const meal = item.meals || {};
+    stats[idx].calories += Number(meal.total_calories || 0);
+    stats[idx].protein += Number(meal.total_protein || 0);
+    stats[idx].carbs += Number(meal.total_carbs || 0);
+    stats[idx].fat += Number(meal.total_fat || 0);
+  }
+
+  return stats.map(row => ({
+    ...row,
+    calories: Math.round(row.calories),
+    protein: Math.round(row.protein * 10) / 10,
+    carbs: Math.round(row.carbs * 10) / 10,
+    fat: Math.round(row.fat * 10) / 10,
+  }));
+}
+
+async function getLatestPlanForUser(userId) {
+  const { data: plan, error } = await supabase
+    .from('meal_plans')
+    .select('plan_id, created_at, calorie_target, start_date, end_date, constraints_used, generation_metadata')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (error) throw new Error(`Failed to fetch latest plan: ${error.message}`);
+  return plan;
+}
+
+async function getPlanItems(planId) {
+  const { data: items, error } = await supabase
+    .from('meal_plan_items')
+    .select(`
+      item_id,
+      plan_id,
+      meal_id,
+      day_number,
+      meal_type,
+      meals (
+        meal_id,
+        name,
+        meal_type,
+        item_names,
+        total_calories,
+        total_protein,
+        total_carbs,
+        total_fat,
+        total_fiber,
+        total_sugar,
+        total_sodium,
+        cuisine,
+        diet_style,
+        insight
+      )
+    `)
+    .eq('plan_id', planId)
+    .order('day_number', { ascending: true })
+    .order('item_id', { ascending: true });
+
+  if (error) throw new Error(`Failed to fetch plan items: ${error.message}`);
+  return items || [];
+}
+
+router.post('/generate', (req, res) => mealController.generatePlan(req, res));
+router.get('/debug-context', (req, res) => mealController.getDebugContext(req, res));
+router.get('/plan', (req, res) => MealPlanController.getLatestPlan(req, res));
+
+router.get('/weekly', asyncHandler(async (req, res) => {
+  const plan = await getLatestPlanForUser(req.user.id);
+  if (!plan) {
+    return sendError(res, 'No meal plan found. Generate one first.', 404);
+  }
+
+  const items = await getPlanItems(plan.plan_id);
+  const summary = summarizePlan(items, plan.calorie_target);
+
+  return sendSuccess(res, {
+    plan_id: plan.plan_id,
+    calorie_target: plan.calorie_target,
+    target_calories: plan.calorie_target,
+    start_date: plan.start_date,
+    end_date: plan.end_date,
+    created_at: plan.created_at,
+    meal_plan_items: items,
+    meals: summary.meals,
+    totalNutrition: summary.totalNutrition,
+    weekly_stats: computeWeeklyStats(items),
+    constraints_used: plan.constraints_used,
+    generation_metadata: plan.generation_metadata,
   });
-});
+}));
 
-// -----------------------------
-// LOGGED MEALS (TEMP MOCK)
-// -----------------------------
-router.get("/logged", async (req, res) => {
-  return res.json({
-    success: true,
-    data: []
-  });
-});
+router.post('/log', asyncHandler(async (req, res) => {
+  const userId = req.user.id;
+  const { meal_id } = req.body;
+
+  if (!meal_id) {
+    return sendError(res, 'meal_id is required', 400);
+  }
+
+  const { data: meal, error: mealError } = await supabase
+    .from('meals')
+    .select('meal_id, total_calories, total_protein, total_carbs, total_fat')
+    .eq('meal_id', meal_id)
+    .maybeSingle();
+
+  if (mealError || !meal) {
+    return sendError(res, 'Meal not found', 404);
+  }
+
+  const { data: log, error: logError } = await supabase
+    .from('user_meal_logs')
+    .insert({
+      user_id: userId,
+      meal_id: meal.meal_id,
+      logged_date: new Date().toISOString(),
+      calories: meal.total_calories || 0,
+      protein: meal.total_protein || 0,
+      carbs: meal.total_carbs || 0,
+      fat: meal.total_fat || 0,
+    })
+    .select()
+    .single();
+
+  if (logError) {
+    throw new Error(logError.message);
+  }
+
+  return sendSuccess(res, { message: 'Meal logged', log }, 201);
+}));
+
+router.get('/logged', asyncHandler(async (req, res) => {
+  const userId = req.user.id;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const tomorrow = new Date(today);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+
+  const { data: logs, error } = await supabase
+    .from('user_meal_logs')
+    .select('id, meal_id, logged_date, calories, protein, carbs, fat')
+    .eq('user_id', userId)
+    .gte('logged_date', today.toISOString())
+    .lt('logged_date', tomorrow.toISOString())
+    .order('logged_date', { ascending: true });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const totals = (logs || []).reduce((acc, log) => ({
+    calories: acc.calories + Number(log.calories || 0),
+    protein: acc.protein + Number(log.protein || 0),
+    carbs: acc.carbs + Number(log.carbs || 0),
+    fat: acc.fat + Number(log.fat || 0),
+  }), { calories: 0, protein: 0, carbs: 0, fat: 0 });
+
+  return sendSuccess(res, { logs: logs || [], totals });
+}));
+
+router.get('/insights/:mealId', asyncHandler(async (req, res) => {
+  const { data: meal, error } = await supabase
+    .from('meals')
+    .select('meal_id, name, insight')
+    .eq('meal_id', req.params.mealId)
+    .maybeSingle();
+
+  if (error || !meal) {
+    return sendError(res, 'Meal not found', 404);
+  }
+
+  return sendSuccess(res, { meal_id: meal.meal_id, name: meal.name, insight: meal.insight });
+}));
 
 module.exports = router;

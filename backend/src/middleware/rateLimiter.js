@@ -14,10 +14,7 @@ const generalLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Too many requests, please try again later.' },
   keyGenerator: (req) => req.user?.id || req.ip,
-  validate: { 
-    xForwardedForHeader: false,
-    keyGeneratorIpFallback: false
-  },
+  trust: false,
 });
 
 // AI endpoint limiter — 10 requests per minute per user
@@ -30,10 +27,7 @@ const aiLimiter = rateLimit({
   keyGenerator: (req) => req.user?.id || req.ip,
   // Skip if user is not identified (protect middleware runs first)
   skip: (req) => !req.user?.id,
-  validate: { 
-    xForwardedForHeader: false,
-    keyGeneratorIpFallback: false
-  },
+  trust: false,
 });
 
 // Meal generation limiter — 5 plans/hour in production, 100/hour in dev
@@ -46,10 +40,7 @@ const mealGenLimiter = rateLimit({
   keyGenerator: (req) => req.user?.id || req.ip,
   // In dev, bypass entirely so hot-reloads never get stuck
   skip: (req) => isDev || !req.user?.id,
-  validate: { 
-    xForwardedForHeader: false,
-    keyGeneratorIpFallback: false
-  },
+  trust: false,
 });
 
 module.exports = { generalLimiter, aiLimiter, mealGenLimiter };

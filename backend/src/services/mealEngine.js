@@ -6,12 +6,20 @@
 
 'use strict';
 
+const crypto                  = require('crypto');
 const { supabase }            = require('../config/supabase');
 const { buildConstraints }    = require('./ruleEngineService');
 const { normaliseGoal }       = require('./ruleEngineService');
 const axios                   = require('axios');
 
 // ─── HELPERS ─────────────────────────────────────────────────────────────────
+
+function hashMeal(foodIds, mealType) {
+  return crypto
+    .createHash('md5')
+    .update(`${mealType}:${foodIds.map(String).sort().join(',')}`)
+    .digest('hex');
+}
 
 function getRandom(arr) {
   if (!arr || arr.length === 0) return null;
@@ -67,18 +75,16 @@ function applyConstraintFilter(foods, constraints) {
 function normaliseDietStyle(raw) {
   if (!raw) return 'veg';
   const s = raw.toLowerCase().replace(/[_\s-]/g, '');
-  if (s === 'nonveg' || s === 'nonvegetarian') return 'nonveg';
+  if (s === 'nonveg' || s === 'nonvegetarian') return 'non-veg';
   if (s === 'vegan')   return 'vegan';
   return 'veg'; // vegetarian / veg / eggetarian all treated as veg
 }
 
 function matchesDiet(food, dietStyle) {
   const foodDiet = normaliseDietStyle(food.diet_style);
-  const d        = normaliseDietStyle(dietStyle || 'no restriction');
+  const d        = normaliseDietStyle(dietStyle || 'veg');
   if (d === 'vegan'      && foodDiet !== 'vegan')  return false;
-  if (d === 'vegetarian' && foodDiet === 'nonveg') return false;
-  if (d === 'eggetarian' && foodDiet === 'nonveg') return false;
-  // pescatarian: allow seafood, block other nonveg — omit for now
+  if (d === 'veg'        && foodDiet === 'non-veg') return false;
   return true;
 }
 
@@ -152,7 +158,7 @@ function buildCandidates(mealType, filteredFoods, dietStyle) {
       item_names: components.map(c => c.name),
       food_ids:   components.map(c => c.food_id).join(','),
       meal_type:  mealType,
-      cuisine:    components[0].cuisine || 'indian',
+      cuisine:    components[0].cuisine || ['indian'],
       diet_style: dietStyle,
       ...macros,
     });
@@ -178,7 +184,7 @@ async function scoreMealWithML(meal, userContext) {
           calories:  meal.total_calories  || 1,
           sodium:    meal.total_sodium    || 0,
           meal_type: meal.meal_type       || 'lunch',
-          cuisine:   meal.cuisine         || 'global',
+          cuisine:   (Array.isArray(meal.cuisine) ? meal.cuisine[0] : meal.cuisine) || 'global',
         },
       },
       { timeout: 3000 }
@@ -229,8 +235,8 @@ async function generateMealPlan(userId) {
 
   if (!profile) throw new Error('User profile not found. Complete onboarding first.');
 
-  const dietStyle  = (profile.diet_style  || 'no restriction').toLowerCase();
-  const cuisine    = (profile.cuisine     || 'indian').toLowerCase();
+  const dietStyle  = normaliseDietStyle(profile.diet_style);
+  const cuisine    = Array.isArray(profile.cuisine) ? profile.cuisine : ['indian'];
   const mealFreq   = Math.min(Math.max(parseInt(profile.meal_frequency) || 3, 2), 6);
   const goal       = normaliseGoal(profile.goal);
   const mealTypes  = MEAL_TYPES_BY_FREQUENCY[mealFreq] || MEAL_TYPES_BY_FREQUENCY[3];
@@ -255,7 +261,7 @@ async function generateMealPlan(userId) {
 
   const { data: plan, error: planErr } = await supabase
     .from('meal_plans')
-    .insert({ user_id: userId, start_date: startDate, end_date: endDate, calorie_target: constraints.target_calories })
+    .insert({ user_id: userId, start_date: startDate, end_date: endDate, calorie_target: constraints.calories_target })
     .select().single();
 
   if (planErr) throw new Error(`Failed to create meal plan: ${planErr.message}`);
@@ -278,7 +284,7 @@ async function generateMealPlan(userId) {
         ...c,
         _score: (0.50 * mlScores[i])
                + (0.30 * nutritionScore(c, constraints))
-               + (0.20 * ((c.cuisine === cuisine) ? 1.0 : 0.5))
+               + (0.20 * ((c.cuisine || []).some(cu => cuisine.includes(cu)) ? 1.0 : 0.5))
                - (usedSignatures.has(c.food_ids) ? 0.35 : 0),   // variety penalty
       }));
 
@@ -287,12 +293,18 @@ async function generateMealPlan(userId) {
 
       usedSignatures.add(best.food_ids);
 
-      // ── Upsert meal (content_hash deduplication + item_names stored) ──────────
+      // ── Insert meal (simple insert with duplicate handling) ──────────
       const { _score, ...mealData } = best;
+      const mealContentHash = hashMeal(mealData.food_ids.split(',').map(Number), mealType);
+
+      console.log(`[MealEngine] Inserting meal for day=${day} type=${mealType}:`, {
+        name: mealData.name,
+        content_hash: mealContentHash,
+      });
 
       const { data: meal, error: mealErr } = await supabase
         .from('meals')
-        .upsert({
+        .insert({
           name:           mealData.name,
           item_names:     mealData.item_names,    // TEXT[] — component food names
           food_ids:       mealData.food_ids,       // TEXT  — comma-separated IDs
@@ -306,20 +318,67 @@ async function generateMealPlan(userId) {
           total_fiber:    mealData.total_fiber,
           total_sugar:    mealData.total_sugar,
           total_sodium:   mealData.total_sodium,
-        }, { onConflict: 'content_hash', ignoreDuplicates: false })
+          content_hash:   mealContentHash,
+        })
         .select()
         .single();
 
-      if (mealErr) {
-        console.error(`[MealEngine] Upsert failed day=${day} type=${mealType}:`, mealErr.message);
+      if (!mealErr) {
+        console.log(`[MealEngine] Meal inserted successfully for day=${day}:`, { meal_id: meal.meal_id });
+        planItems.push({
+          plan_id:    plan.plan_id,
+          meal_id:    meal.meal_id,
+          day_number: day,
+          meal_type:  mealType,
+        });
         continue;
       }
 
-      planItems.push({
-        plan_id:    plan.plan_id,
-        meal_id:    meal.meal_id,
-        day_number: day,
-        meal_type:  mealType,
+      // If insert fails (e.g., duplicate), try to find existing similar meal
+      if (mealErr.code === '23505' || mealErr.message.includes('duplicate')) {
+        console.log(`[MealEngine] Duplicate detected for day=${day} type=${mealType}, fetching existing...`);
+        
+        // Try by content_hash first
+        const { data: byHash } = await supabase
+          .from('meals')
+          .select('*')
+          .eq('content_hash', mealContentHash)
+          .maybeSingle();
+        
+        if (byHash) {
+          console.log(`[MealEngine] Found existing meal by content_hash for day=${day}:`, { meal_id: byHash.meal_id });
+          planItems.push({
+            plan_id:    plan.plan_id,
+            meal_id:    byHash.meal_id,
+            day_number: day,
+            meal_type:  mealType,
+          });
+          continue;
+        }
+        
+        // Fallback: fetch by meal_type + diet_style
+        const { data: byType } = await supabase
+          .from('meals')
+          .select('*')
+          .eq('meal_type', mealType)
+          .eq('diet_style', dietStyle)
+          .maybeSingle();
+        
+        if (byType) {
+          console.log(`[MealEngine] Found existing meal by meal_type+diet_style for day=${day}:`, { meal_id: byType.meal_id });
+          planItems.push({
+            plan_id:    plan.plan_id,
+            meal_id:    byType.meal_id,
+            day_number: day,
+            meal_type:  mealType,
+          });
+          continue;
+        }
+      }
+
+      console.error(`[MealEngine] Insert failed day=${day} type=${mealType}:`, {
+        error_code: mealErr.code,
+        error_message: mealErr.message,
       });
     }
   }
@@ -372,8 +431,8 @@ async function generateSingleMeal(userId, mealType, constraints) {
     item_names:     best.item_names,
     food_ids:       best.food_ids,
     meal_type:      mealType,
-    cuisine:        best.cuisine || 'indian',
-    diet_style:     profile.diet_style || 'veg',
+    cuisine:        best.cuisine || ['indian'],
+    diet_style:     normaliseDietStyle(profile.diet_style),
     total_calories: best.total_calories,
     total_protein:  best.total_protein,
     total_carbs:    best.total_carbs,

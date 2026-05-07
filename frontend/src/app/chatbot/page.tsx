@@ -7,7 +7,7 @@ import {
   Send, Sparkles, User
 } from "lucide-react";
 import Sidebar from "@/components/Sidebar";
-import { sendChatMessage } from "@/services/api";
+import { askChatbot } from "@/services/api";
 import AuthGuard from "@/components/AuthGuard";
 
 type Message = {
@@ -47,8 +47,8 @@ export default function ChatbotPage() {
     setLoading(true);
     
     try {
-      // Send full conversation history (last 10 messages) to backend
-      const { data } = await sendChatMessage(question, updatedMessages.slice(-10));
+      // Send question to backend
+      const data = await askChatbot(question);
       setMessages(prev => [...prev, { 
         role: 'assistant', 
         content: data.answer || "I received your message, but the server didn't format an answer." 

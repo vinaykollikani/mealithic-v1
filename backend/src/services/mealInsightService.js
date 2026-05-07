@@ -1,37 +1,26 @@
 // backend/src/services/mealInsightService.js
-// NEW: Generates proactive, condition-aware AI insights for each meal.
+// Migrated from Gemini to Groq API
+// Generates proactive, condition-aware AI insights for each meal.
 // Called asynchronously after plan generation — never blocks the response.
-// Insights are cached in the meals table (insight column) or a separate table.
 
 'use strict';
 
-const { GoogleGenerativeAI } = require('@google/generative-ai');
-const { supabase }           = require('../config/supabase');
-
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+const { generateInsight: generateInsightGroq } = require('./groqService');
+const { supabase } = require('../config/supabase');
 
 /**
  * Generate a short, nutritionist-style insight for a meal.
- *
- * @param {object} meal         - The meal record from the meals table
- * @param {string[]} conditions - User's condition names (e.g. ["Type 2 Diabetes", "Hypertension"])
- * @param {object} constraints  - The computed nutrition constraints
- * @returns {Promise<string>}   - 2-3 sentence human insight
  */
 async function generateMealInsight(meal, conditions, constraints) {
-  const items = Array.isArray(meal.item_names)
-    ? meal.item_names
-    : (meal.name || '').split(' + ').map(s => s.trim()).filter(Boolean);
+  const items = Array.isArray(meal.item_names) ? meal.item_names : (meal.name || '').split(' + ').map(s => s.trim()).filter(Boolean);
 
-  const conditionText = conditions.length > 0
-    ? conditions.join(', ')
-    : 'no specific medical conditions';
+  const conditionText = conditions.length > 0 ? conditions.join(', ') : 'no specific medical conditions';
 
   const avoidances = [];
   if (constraints.sodium_max_mg) avoidances.push(`excess sodium (limit: ${constraints.sodium_max_mg}mg)`);
-  if (constraints.sugar_max_g)   avoidances.push(`high sugar (limit: ${constraints.sugar_max_g}g)`);
-  if (constraints.carbs_max_g)   avoidances.push(`high carbohydrates (limit: ${constraints.carbs_max_g}g)`);
-  if (constraints.fat_max_g)     avoidances.push(`excess fat (limit: ${constraints.fat_max_g}g)`);
+  if (constraints.sugar_max_g) avoidances.push(`high sugar (limit: ${constraints.sugar_max_g}g)`);
+  if (constraints.carbs_max_g) avoidances.push(`high carbohydrates (limit: ${constraints.carbs_max_g}g)`);
+  if (constraints.fat_max_g) avoidances.push(`excess fat (limit: ${constraints.fat_max_g}g)`);
 
   const prompt = `
 You are a clinical nutritionist writing a brief meal explanation for a patient.
@@ -50,11 +39,15 @@ Tone: knowledgeable, warm, direct. Not "AI-sounding". No bullet points.
 `.trim();
 
   try {
-    const model  = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
-    const result = await model.generateContent(prompt);
-    return result.response.text().trim();
+    const response = await generateInsightGroq(meal.name, items, {
+      calories: meal.total_calories,
+      protein: meal.total_protein,
+      carbs: meal.total_carbs,
+      fat: meal.total_fat,
+    });
+    return response.trim();
   } catch (err) {
-    console.error('[MealInsight] Gemini error:', err.message);
+    console.error('[MealInsight] Groq error:', err.message);
     // Return a useful fallback rather than empty
     return `This ${meal.meal_type} provides ${meal.total_protein}g of protein and ${meal.total_calories} kcal, chosen to align with your dietary requirements${conditions.length > 0 ? ` for ${conditions[0]}` : ''}.`;
   }
@@ -94,18 +87,15 @@ async function generateInsightsForPlan(planId, userId) {
     if (!planItems || planItems.length === 0) return;
 
     // Generate insights for meals that don't have one yet
-    // Process sequentially to respect Gemini rate limits
+    // Process sequentially to respect rate limits
     for (const item of planItems) {
       const meal = item.meals;
       if (!meal || meal.insight) continue; // skip if insight already cached
 
       const insight = await generateMealInsight(meal, conditionNames, constraints);
 
-      // Cache in meals table (requires an `insight TEXT` column — see migration note)
-      await supabase
-        .from('meals')
-        .update({ insight })
-        .eq('meal_id', meal.meal_id);
+      // Cache in meals table
+      await supabase.from('meals').update({ insight }).eq('meal_id', meal.meal_id);
 
       // Brief pause to avoid rate limiting
       await new Promise(r => setTimeout(r, 200));

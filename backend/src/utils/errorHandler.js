@@ -1,116 +1,80 @@
-// backend/src/utils/errorHandler.js
+// utils/errorHandler.js
+// FIX BUG-12: Used `supabase` without importing it → crash on every error logged
 
-class ProductionErrorHandler {
-    static async handleMealGenerationError(error, context) {
-        const errorType = this.classifyError(error);
-        
-        console.error('🚨 Meal Generation Error:', {
-            type: errorType,
-            message: error.message,
-            context: context,
-            stack: error.stack
-        });
-        
-        // Log to monitoring service
-        await this.logToMonitoring(error, context);
-        
-        // Determine fallback strategy
-        const fallback = await this.determineFallback(errorType, context);
-        
-        return fallback;
-    }
-    
-    static classifyError(error) {
-        if (error.message.includes('API')) {
-            return 'API_FAILURE';
-        } else if (error.message.includes('timeout')) {
-            return 'TIMEOUT';
-        } else if (error.message.includes('validation')) {
-            return 'VALIDATION_FAILURE';
-        } else if (error.message.includes('constraint')) {
-            return 'CONSTRAINT_CONFLICT';
-        } else if (error.message.includes('database')) {
-            return 'DATABASE_ERROR';
-        } else {
-            return 'UNKNOWN';
-        }
-    }
-    
-    static async determineFallback(errorType, context) {
-        switch (errorType) {
-            case 'API_FAILURE':
-                return {
-                    strategy: 'use_template',
-                    message: 'Using pre-validated meal templates',
-                    action: 'load_from_templates'
-                };
-                
-            case 'TIMEOUT':
-                return {
-                    strategy: 'queue_for_later',
-                    message: 'Generation queued for background processing',
-                    action: 'queue_async'
-                };
-                
-            case 'VALIDATION_FAILURE':
-                return {
-                    strategy: 'relax_constraints',
-                    message: 'Slightly relaxing constraints and retrying',
-                    action: 'retry_with_relaxed_constraints'
-                };
-                
-            case 'CONSTRAINT_CONFLICT':
-                return {
-                    strategy: 'manual_review',
-                    message: 'Constraint conflict requires manual review',
-                    action: 'notify_admin'
-                };
-                
-            default:
-                return {
-                    strategy: 'safe_default',
-                    message: 'Using safe default meal plan',
-                    action: 'load_safe_default'
-                };
-        }
-    }
-    
-    static async logToMonitoring(error, context) {
-        // Integration with monitoring services (Sentry, DataDog, etc.)
-        if (process.env.SENTRY_DSN) {
-            const Sentry = require('@sentry/node');
-            Sentry.captureException(error, {
-                contexts: {
-                    meal_generation: context
-                }
-            });
-        }
-        
-        // Log to database for analytics
-        await supabase
-            .from('error_logs')
-            .insert({
-                error_type: this.classifyError(error),
-                error_message: error.message,
-                stack_trace: error.stack,
-                context: context,
-                severity: this.determineSeverity(error)
-            });
-    }
-    
-    static determineSeverity(error) {
-        const message = error.message.toLowerCase();
-        
-        if (message.includes('critical') || message.includes('gluten') || message.includes('allergy')) {
-            return 'critical';
-        } else if (message.includes('validation') || message.includes('constraint')) {
-            return 'high';
-        } else if (message.includes('timeout') || message.includes('api')) {
-            return 'medium';
-        } else {
-            return 'low';
-        }
-    }
+const { supabase } = require('../config/supabase');
+
+/**
+ * logToMonitoring
+ * Saves error details to the error_logs table.
+ * Fails silently so it never causes a secondary crash.
+ */
+async function logToMonitoring(errorDetails) {
+  try {
+    await supabase.from('error_logs').insert({
+      message:    errorDetails.message   || 'Unknown error',
+      stack:      errorDetails.stack     || null,
+      context:    errorDetails.context   || null,
+      user_id:    errorDetails.userId    || null,
+      route:      errorDetails.route     || null,
+      created_at: new Date().toISOString(),
+    });
+  } catch (loggingErr) {
+    // Never let the logger crash the app
+    console.error('[errorHandler] Failed to log to monitoring table:', loggingErr.message);
+  }
 }
 
-module.exports = { ProductionErrorHandler };
+/**
+ * handleError
+ * Central error handler for Express routes.
+ */
+function handleError(err, req, res, next) {
+  const statusCode = err.statusCode || err.status || 500;
+  const message    = err.message || 'Internal Server Error';
+
+  // Log to DB asynchronously (non-blocking)
+  logToMonitoring({
+    message,
+    stack:   err.stack,
+    context: err.context || null,
+    userId:  req.user?.id || null,
+    route:   `${req.method} ${req.originalUrl}`,
+  });
+
+  // Log to console in development
+  if (process.env.NODE_ENV !== 'production') {
+    console.error(`[${req.method} ${req.originalUrl}]`, err);
+  }
+
+  return res.status(statusCode).json({
+    error:   message,
+    ...(process.env.NODE_ENV === 'development' && { stack: err.stack }),
+  });
+}
+
+/**
+ * notFoundHandler
+ * Returns 404 for unknown routes.
+ */
+function notFoundHandler(req, res) {
+  return res.status(404).json({
+    error: `Route not found: ${req.method} ${req.originalUrl}`,
+  });
+}
+
+/**
+ * asyncHandler
+ * Wraps an async route handler so errors propagate to Express error middleware.
+ */
+function asyncHandler(fn) {
+  return (req, res, next) => {
+    Promise.resolve(fn(req, res, next)).catch(next);
+  };
+}
+
+module.exports = {
+  handleError,
+  notFoundHandler,
+  asyncHandler,
+  logToMonitoring,
+};

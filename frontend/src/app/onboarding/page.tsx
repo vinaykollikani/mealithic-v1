@@ -3,13 +3,15 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  saveProfile,
-  savePreferences,
-  saveConditions,
-  completeOnboard,
+  submitOnboardingProfile as saveProfile,
+  submitOnboardingPreferences as savePreferences,
+  submitOnboardingConditions as saveConditions,
+  completeOnboarding as completeOnboard,
   generateMealPlanFromOnboarding as generateMealPlan,
 } from '@/services/api';
-
+import Link from "next/link";
+import Image from "next/image";
+import Logo from "../../../public/MealilthicLogoWhite.svg";
 const TOTAL_STEPS = 7;
 
 // Condition names match exactly with seed_conditions.sql
@@ -54,7 +56,7 @@ export default function MealithicOnboarding() {
   const [step, setStep] = useState(1);
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState("");
-  
+
   const [state, setState] = useState<OnboardingState>({
     fullName: '', age: '', gender: 'Male',
     height: '', weight: '', goal: '',
@@ -64,16 +66,16 @@ export default function MealithicOnboarding() {
     _activeCat: 'Metabolic Disorders'
   });
 
-  const updateState = <K extends keyof OnboardingState>(key: K, value: OnboardingState[K]) => 
+  const updateState = <K extends keyof OnboardingState>(key: K, value: OnboardingState[K]) =>
     setState(prev => ({ ...prev, [key]: value }));
 
   const toggleCond = (c: string) => {
     setState(prev => {
       const isSelected = prev.selectedConditions.includes(c);
-      const newConditions = isSelected 
+      const newConditions = isSelected
         ? prev.selectedConditions.filter(x => x !== c)
         : [...prev.selectedConditions, c];
-      
+
       const newSeverities = { ...prev.severities };
       if (isSelected) delete newSeverities[c];
       else newSeverities[c] = 'moderate';
@@ -85,8 +87,8 @@ export default function MealithicOnboarding() {
   const toggleAllergy = (a: string) => {
     setState(prev => ({
       ...prev,
-      allergies: prev.allergies.includes(a) 
-        ? prev.allergies.filter(x => x !== a) 
+      allergies: prev.allergies.includes(a)
+        ? prev.allergies.filter(x => x !== a)
         : [...prev.allergies, a]
     }));
   };
@@ -115,9 +117,9 @@ export default function MealithicOnboarding() {
       });
 
       // Step 3: Save conditions (with severity data)
-      const conditionsPayload = state.selectedConditions.map((c) => ({ 
-        name: c, 
-        severity: state.severities[c] || "moderate" 
+      const conditionsPayload = state.selectedConditions.map((c) => ({
+        name: c,
+        severity: state.severities[c] || "moderate"
       }));
       await saveConditions({ conditions: conditionsPayload });
 
@@ -129,7 +131,7 @@ export default function MealithicOnboarding() {
 
       // Step 6: Navigate to dashboard
       router.push("/dashboard");
-      
+
     } catch (err: any) {
       const msg = err?.response?.data?.error || err?.message || "Something went wrong. Please try again.";
       setError(msg);
@@ -138,7 +140,7 @@ export default function MealithicOnboarding() {
   };
 
   const meta = STEPS_META[step - 1];
-  
+
   const bmi = (state.height && state.weight) ? (parseFloat(state.weight) / Math.pow(parseFloat(state.height) / 100, 2)).toFixed(1) : null;
   const bmiNum = bmi ? parseFloat(bmi) : null;
   const bmiCat = bmiNum ? (bmiNum < 18.5 ? { l: 'Underweight', c: '#3b82f6' } : bmiNum < 25 ? { l: 'Normal Weight', c: '#22c55e' } : bmiNum < 30 ? { l: 'Overweight', c: '#f59e0b' } : { l: 'Obese', c: '#ef4444' }) : null;
@@ -146,7 +148,8 @@ export default function MealithicOnboarding() {
   return (
     <div className="min-h-screen flex flex-col bg-primary font-['Inter',sans-serif] text-primary">
       {/* Include Fonts & Icons */}
-      <style dangerouslySetInnerHTML={{__html: `
+      <style dangerouslySetInnerHTML={{
+        __html: `
         @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap');
         @import url('https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap');
         .font-headline { font-family: 'Manrope', sans-serif; }
@@ -158,44 +161,37 @@ export default function MealithicOnboarding() {
       `}} />
 
       {/* HEADER */}
-      <header className="bg-primary text-white flex justify-between items-center px-7 py-3.5 sticky top-0 z-50 shadow-md">
-        <div className="flex items-center gap-2">
-          <span className="material-symbols-outlined text-[26px]">restaurant</span>
-          <span className="font-headline text-lg font-extrabold tracking-tight">Mealithic</span>
-        </div>
-        <div className="flex items-center gap-5">
-          <span className="text-[13px] opacity-80 cursor-pointer hover:opacity-100 transition-opacity">Explore</span>
-          <span className="text-[13px] opacity-80 cursor-pointer hover:opacity-100 transition-opacity">Support</span>
-          <span className="material-symbols-outlined cursor-pointer text-[28px]">account_circle</span>
-        </div>
-      </header>
+
 
       {/* MAIN */}
       <main className="flex-1 bg-linear-to-br from-[#1a5c46] to-[#001710] flex items-start justify-center px-4 py-8 md:p-10">
         <div className="w-full max-w-230">
-          
+          <Link href="/" className='mb-8'>
+            <Image src={Logo} alt="Logo" width={200} />
+          </Link>
+
           {/* Progress Section */}
-          <div className="mb-7">
+          <div className="mb-7 mt-7">
             <div className="flex justify-between items-end mb-3">
               <div>
-                <p className="text-[11px] font-bold tracking-widest uppercase text-primary/70 mb-1">
+                <p className="text-[11px] font-bold tracking-widest uppercase text-background/80 mb-1">
                   Step {step} of {TOTAL_STEPS}
                 </p>
                 <h2 className="font-headline text-[24px] md:text-[28px] font-extrabold text-white tracking-tight">{meta.title}</h2>
               </div>
-              <span className="font-headline text-2xl font-extrabold text-primary">{meta.pct}%</span>
+              <span className="font-headline text-2xl font-extrabold text-background">{meta.pct}%</span>
             </div>
             <div className="flex gap-1.5 h-1.5 rounded-full overflow-hidden">
               {Array.from({ length: TOTAL_STEPS }).map((_, i) => (
-                <div key={i} className={`flex-1 transition-all duration-400 rounded-full ${i + 1 < step ? 'bg-primary' : i + 1 === step ? 'bg-primary' : 'bg-muted'}`} />
+                <div key={i} className={`flex-1 transition-all duration-400 rounded-full ${i + 1 < step ? 'bg-background' : i + 1 === step ? 'bg-secondary' : 'bg-primary'}`} />
               ))}
             </div>
-          </div>
+          </div> 
 
           {/* API Error Alert */}
           {error && (
             <div className="bg-destructive/10 border border-red-500/30 text-red-400 px-4 py-3.5 rounded-2xl mb-6 flex items-center gap-3 text-sm shadow-lg animate-[fadeSlide_0.3s_ease]">
-               <span className="material-symbols-outlined text-[20px] shrink-0">error</span>
+              <span className="material-symbols-outlined text-[20px] shrink-0">error</span>
               <p className="font-medium leading-tight">{error}</p>
             </div>
           )}
@@ -203,22 +199,22 @@ export default function MealithicOnboarding() {
           {/* Main Card */}
           <div className="bg-transparent rounded-[24px] md:rounded-[28px] overflow-hidden shadow-[0_40px_80px_rgba(0,0,0,0.3)] border border-white/10">
             <div className="grid grid-cols-1 md:grid-cols-[2fr_3fr] min-h-130">
-              
+
               {/* LEFT PANEL */}
               <div className="relative overflow-hidden bg-primary hidden md:block">
                 <img src={meta.img} alt="" className="absolute inset-0 w-full h-full object-cover opacity-50" />
-                 <div className="absolute inset-0 bg-linear-to-t from-[#001710]/95 via-[#001710]/60 to-[#001710]/30" />
+                <div className="absolute inset-0 bg-linear-to-t from-[#001710]/95 via-[#001710]/60 to-[#001710]/30" />
                 <div className="relative z-10 flex flex-col justify-end h-full p-8">
                   <div className="w-9 h-0.75 bg-primary rounded-full mb-3.5" />
                   <h3 className="font-headline text-[20px] font-extrabold text-white mb-2 leading-tight">{meta.panelTitle}</h3>
-                  <p className="text-[13px] text-primary/75 leading-relaxed">{meta.panelDesc}</p>
+                  <p className="text-[13px] text-background /75 leading-relaxed">{meta.panelDesc}</p>
                 </div>
               </div>
 
               {/* RIGHT PANEL */}
               <div className="p-6 md:p-10 flex flex-col justify-between bg-card text-foreground">
                 <div className="animate-[fadeSlide_0.3s_ease]">
-                  
+
                   {/* STEP 1: IDENTITY */}
                   {step === 1 && (
                     <div className="space-y-6">
@@ -241,7 +237,7 @@ export default function MealithicOnboarding() {
                                 {g === 'Male' ? 'man' : g === 'Female' ? 'woman' : 'person'}
                               </span>
                               <p className="font-headline font-bold text-[13px] flex-1">{g}</p>
-                               <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all ${state.gender === g ? 'bg-primary border-[#2fbf8c]' : 'border-border'}`}>
+                              <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all ${state.gender === g ? 'bg-primary border-[#2fbf8c]' : 'border-border'}`}>
                                 {state.gender === g && <div className="w-2 h-2 bg-card rounded-full" />}
                               </div>
                             </div>
@@ -270,14 +266,14 @@ export default function MealithicOnboarding() {
                           </div>
                         </div>
                       </div>
-                      
+
                       {bmi ? (
                         <div className="bg-transparent border-[1.5px] border-border rounded-xl p-4 flex justify-between items-center">
                           <div>
                             <p className="text-[11px] font-bold tracking-widest uppercase text-foreground-muted mb-0.5">Computed BMI</p>
                             <p className="font-headline text-[26px] font-extrabold text-foreground">{bmi}</p>
                           </div>
-                           <span className="px-3 py-1 rounded-full text-[11px] font-bold border" style={{ backgroundColor: bmiCat ? `${bmiCat.c}20` : undefined, color: bmiCat?.c, borderColor: bmiCat ? `${bmiCat.c}40` : undefined }}>
+                          <span className="px-3 py-1 rounded-full text-[11px] font-bold border" style={{ backgroundColor: bmiCat ? `${bmiCat.c}20` : undefined, color: bmiCat?.c, borderColor: bmiCat ? `${bmiCat.c}40` : undefined }}>
                             {bmiCat?.l}
                           </span>
                         </div>
@@ -302,7 +298,7 @@ export default function MealithicOnboarding() {
                           { id: 'Improve Health', icon: 'favorite', desc: 'Condition-focused diet optimisation without weight change', adj: 'TDEE' },
                           { id: 'Manage Condition', icon: 'medical_services', desc: 'Clinical-first approach — conditions drive all constraints', adj: 'Clinical' },
                         ].map(g => (
-                           <div key={g.id} onClick={() => updateState('goal', g.id)} className={`flex items-center gap-3.5 p-3.5 rounded-xl cursor-pointer border-2 transition-all ${state.goal === g.id ? 'bg-background border-primary' : 'bg-transparent border-transparent hover:bg-background hover:border-primary/30'}`}>
+                          <div key={g.id} onClick={() => updateState('goal', g.id)} className={`flex items-center gap-3.5 p-3.5 rounded-xl cursor-pointer border-2 transition-all ${state.goal === g.id ? 'bg-background border-primary' : 'bg-transparent border-transparent hover:bg-background hover:border-primary/30'}`}>
                             <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${state.goal === g.id ? 'bg-primary' : 'bg-muted'}`}>
                               <span className={`material-symbols-outlined mat-fill text-[20px] ${state.goal === g.id ? 'text-white' : 'text-foreground-muted'}`}>{g.icon}</span>
                             </div>
@@ -335,11 +331,11 @@ export default function MealithicOnboarding() {
                             <p className="font-headline text-[13px] font-bold text-foreground pt-0.5">{cond}</p>
                             <div className="flex items-center gap-2">
                               {state.selectedConditions.includes(cond) && (
-                                <select className="text-[11px] px-2 py-1 rounded-md border border-border bg-card text-primary font-semibold cursor-pointer outline-none" onClick={e => e.stopPropagation()} onChange={e => setState(p => ({...p, severities: {...p.severities, [cond]: e.target.value}}))} value={state.severities[cond] || 'moderate'}>
+                                <select className="text-[11px] px-2 py-1 rounded-md border border-border bg-card text-primary font-semibold cursor-pointer outline-none" onClick={e => e.stopPropagation()} onChange={e => setState(p => ({ ...p, severities: { ...p.severities, [cond]: e.target.value } }))} value={state.severities[cond] || 'moderate'}>
                                   {['mild', 'moderate', 'severe'].map(s => <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>)}
                                 </select>
                               )}
-                               <div className={`w-5 h-5 rounded-md border-[1.5px] flex items-center justify-center shrink-0 transition-all ${state.selectedConditions.includes(cond) ? 'bg-primary border-primary' : 'border-border'}`}>
+                              <div className={`w-5 h-5 rounded-md border-[1.5px] flex items-center justify-center shrink-0 transition-all ${state.selectedConditions.includes(cond) ? 'bg-primary border-primary' : 'border-border'}`}>
                                 {state.selectedConditions.includes(cond) && <span className="text-white text-xs font-bold leading-none">✓</span>}
                               </div>
                             </div>
@@ -374,7 +370,7 @@ export default function MealithicOnboarding() {
                               <p className="text-xs text-foreground-muted mt-0.5">{a.sub}</p>
                             </div>
                             <span className={`hidden sm:inline-block text-[11px] font-bold px-2 py-1 rounded-md mr-3 ${state.activityLevel === a.id ? 'bg-background text-primary' : 'bg-muted text-foreground-muted'}`}>{a.mult}</span>
-                             <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all ${state.activityLevel === a.id ? 'bg-primary border-[#2fbf8c]' : 'border-border'}`}>
+                            <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all ${state.activityLevel === a.id ? 'bg-primary border-[#2fbf8c]' : 'border-border'}`}>
                               {state.activityLevel === a.id && <div className="w-2 h-2 bg-card rounded-full" />}
                             </div>
                           </div>
@@ -389,7 +385,7 @@ export default function MealithicOnboarding() {
                       <div>
                         <span className="block text-[10px] font-bold tracking-widest uppercase text-foreground-muted mb-2.5">Dietary Protocol</span>
                         <div className="flex flex-wrap gap-2">
-                          {['No restriction', 'Vegetarian', 'Vegan', 'Eggetarian', 'Pescatarian'].map(d => (
+                          {['No restriction', 'Vegetarian', 'Vegan', 'Non-Vegetarian'].map(d => (
                             <span key={d} onClick={() => updateState('dietStyle', d)} className={`px-3.5 py-2 rounded-full text-[13px] font-medium cursor-pointer border-[1.5px] transition-all flex items-center gap-1.5 ${state.dietStyle === d ? 'bg-primary border-primary text-white' : 'bg-card border-border text-foreground-muted hover:border-[#2fbf8c] hover:text-primary'}`}>
                               {state.dietStyle === d && <span className="material-symbols-outlined text-[14px]">check</span>} {d}
                             </span>
@@ -448,7 +444,7 @@ export default function MealithicOnboarding() {
                           <div className="flex justify-between"><span className="text-foreground-muted">Goal</span><span className="font-semibold text-foreground">{state.goal || '—'}</span></div>
                         </div>
                       </div>
-                      
+
                       <div className="bg-transparent rounded-xl overflow-hidden border-[1.5px] border-border">
                         <div className="bg-muted px-4 py-3 flex justify-between items-center">
                           <div className="flex items-center gap-2 text-primary">
@@ -496,7 +492,7 @@ export default function MealithicOnboarding() {
                     </button>
                   ) : <div />}
 
-                   {step < TOTAL_STEPS ? (
+                  {step < TOTAL_STEPS ? (
                     <button onClick={() => setStep(step + 1)} className="flex items-center gap-2 bg-linear-to-br from-[#56dda8] to-[#2fbf8c] text-primary font-headline font-bold rounded-xl py-3.5 px-6 sm:px-7 text-[14px] sm:text-[15px] hover:translate-y-px transition-transform shadow-[0_10px_20px_rgba(47,191,140,0.2)]">
                       Next Step <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
                     </button>

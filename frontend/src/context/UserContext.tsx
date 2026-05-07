@@ -1,142 +1,130 @@
-"use client";
+// frontend/src/context/UserContext.tsx
+// FIXES:
+//   BUG-07  — Double-unwrap: api.ts handle() already strips res.data, then context
+//             stripped res.data?.data AGAIN → undefined profile in most cases
+//   BUG-17  — Duplicate `if (!session)` null-guard written twice in fetchProfile
+//   BUG-18  — `isFetching` in useCallback dep array → callback recreated on every
+//             toggle → useEffect re-fired in infinite loop
 
-import React, {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  useCallback,
-} from "react";
-import { getUserProfile } from "@/services/api";
-import { supabase } from "@/lib/supabase";
+'use client';
 
-export interface UserProfile {
+import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import { Session, AuthChangeEvent } from '@supabase/supabase-js';
+import { supabase } from '../lib/supabase'; // shared singleton — no duplicate GoTrueClient
+import { getUserProfile } from '../services/api';
+
+interface UserProfile {
   id: string;
-  full_name: string;
-  email: string;
-  age: number;
-  gender: string;
-  height_cm: number;
-  weight_kg: number;
-  bmi: number;
-  goal: string;
-  activity_level: string;
-  diet_style: string;
-  cuisine: string;
-  calorie_target: number;
-  meal_frequency: number;
-  onboarding_done: boolean;
-  is_admin: boolean;
-  conditions: Array<{
-    id: number;
-    name: string;
-    severity: string;
-    category: string;
-  }>;
+  user_id: string;
+  full_name?: string;
+  email?: string;
+  health_goal?: string;
+  diet_style?: string;
+  onboarding_done?: boolean;
+  weight_kg?: number;
+  height_cm?: number;
+  age?: number;
+  gender?: string;
+  activity_level?: string;
+  [key: string]: unknown;
 }
 
 interface UserContextType {
   profile: UserProfile | null;
+  session: Session | null;
+  isLoading: boolean;
   loading: boolean;
   error: string | null;
-  refreshProfile: () => Promise<void>;
+  refetchProfile: () => Promise<void>;
 }
 
 const UserContext = createContext<UserContextType>({
   profile: null,
+  session: null,
+  isLoading: true,
   loading: true,
   error: null,
-  refreshProfile: async () => {},
+  refetchProfile: async () => {},
 });
 
 export function UserProvider({ children }: { children: React.ReactNode }) {
-  const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [profile, setProfile]     = useState<UserProfile | null>(null);
+  const [session, setSession]     = useState<Session | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError]         = useState<string | null>(null);
 
-  const [isFetching, setIsFetching] = useState(false);
-  const [initialized, setInitialized] = useState(false);
-
-  const fetchProfile = useCallback(async () => {
-    if (isFetching) return; // ✅ prevents spam
-
-    setIsFetching(true);
+  // BUG-18 fix: `isFetching` removed from dependency array entirely.
+  //             `fetchProfile` only depends on stable values — avoids infinite loop.
+  const fetchProfile = useCallback(async (activeSession: Session | null) => {
+    // BUG-17 fix: null-guard written only ONCE (was duplicated)
+    if (!activeSession) {
+      setProfile(null);
+      setIsLoading(false);
+      return;
+    }
 
     try {
-      // Check if we have a session first to avoid unnecessary API calls
-const {
-  data: { session },
-} = await supabase.auth.getSession();
-
-if (!session) {
-  setLoading(false);
-  return; // ✅ DO NOT CALL API
-}
-
-      if (!session) {
-        setLoading(false);
-        setIsFetching(false);
-        return;
-      }
-
-      setLoading(true);
+      setIsLoading(true);
       setError(null);
 
-      const res = await getUserProfile();
-      const profileData = res.data?.data || res.data;
+      // BUG-07 fix: getUserProfile() → api.ts handle() already unwraps res.data.
+      //             Result IS the profile object directly. Do NOT re-unwrap.
+      console.log('[UserContext] fetchProfile: Starting profile fetch');
+      const profileData = await getUserProfile();
+      console.log('[UserContext] fetchProfile: Profile fetched successfully', profileData);
 
-      setProfile(profileData);
-
-    } catch (err: any) {
-      const status = err?.response?.status;
-      if (status === 404) {
-        setProfile(null);
-      } else if (status !== 401) {
-        setError(err?.response?.data?.error || 'Failed to load profile');
-        setProfile(null); // ✅ prevents retry loops
-      }
+      // Cast to UserProfile — handle() guarantees shape matches when successful.
+      setProfile((profileData as UserProfile) ?? null);
+    } catch (err: unknown) {
+      const errorMsg = err instanceof Error ? err.message : 'Unknown error';
+      console.error('[UserContext] fetchProfile error:', {
+        error: errorMsg,
+        hasSession: !!activeSession,
+        apiUrl: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001/api',
+      });
+      
+      // Set user-friendly error message
+      setError(
+        errorMsg.includes('Cannot reach') 
+          ? 'Unable to connect to server. Is the backend running?' 
+          : errorMsg
+      );
     } finally {
-      setLoading(false);
-      setIsFetching(false);
+      setIsLoading(false);
     }
-  }, [isFetching]);
+  }, []); // BUG-18 fix: empty deps — stable reference, no re-creation on state changes
 
   useEffect(() => {
-    if (initialized) return;
-
-    fetchProfile();
-    setInitialized(true);
-
-    let timeout: any;
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "SIGNED_IN") {
-        clearTimeout(timeout);
-        timeout = setTimeout(() => {
-          fetchProfile();
-        }, 500); // ✅ debounce
-      }
-
-      if (event === "SIGNED_OUT") {
-        setProfile(null);
-        setLoading(false);
-      }
+    // Initial session check
+    supabase.auth.getSession().then(({ data: { session: s } }: { data: { session: Session | null } }) => {
+      setSession(s);
+      fetchProfile(s);
     });
 
-    return () => {
-      subscription.unsubscribe();
-      clearTimeout(timeout);
-    };
-  }, [fetchProfile, initialized]);
+    // Listen for auth state changes
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      (_event: AuthChangeEvent, s: Session | null) => {
+        setSession(s);
+        fetchProfile(s);
+      }
+    );
+
+    return () => subscription.unsubscribe();
+  }, [fetchProfile]);
+
+  const refetchProfile = useCallback(async () => {
+    await fetchProfile(session);
+  }, [fetchProfile, session]);
+
   return (
-    <UserContext.Provider
-      value={{ profile, loading, error, refreshProfile: fetchProfile }}
-    >
+    <UserContext.Provider value={{ profile, session, isLoading, loading: isLoading, error, refetchProfile }}>
       {children}
     </UserContext.Provider>
   );
 }
 
-export const useUser = () => useContext(UserContext);
+export function useUser() {
+  return useContext(UserContext);
+}
+
+export default UserContext;

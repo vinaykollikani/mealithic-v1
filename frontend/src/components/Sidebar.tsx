@@ -5,6 +5,8 @@ import React from "react";
 import Link  from "next/link";
 import { LayoutDashboard, Calendar, Utensils, BarChart3, Bot, Stethoscope, Settings } from "lucide-react";
 import { useUser } from "@/context/UserContext";
+import Logo from "../../public/MealilthicLogoWhite.svg";
+import Image from "next/image";
 
 interface SidebarProps {
   activePage: 'dashboard' | 'meal-plan' | 'recipes' | 'insights' | 'chatbot' | 'temporary-conditions' | 'settings';
@@ -27,10 +29,9 @@ export default function Sidebar({ activePage }: SidebarProps) {
   return (
     <aside className="w-55 bg-sidebar border-r border-border hidden md:flex flex-col fixed h-full z-20 shadow-sm">
       <div className="p-6 flex items-center gap-2">
-        <div className="bg-background p-2 rounded-lg">
-          <LayoutDashboard className="w-6 h-6 text-foreground" />
-        </div>
-        <span className="font-bold text-xl font-poppins text-foreground tracking-tight">Mealithic</span>
+              <Link href="/">
+                <Image src={Logo} alt="Logo" width={200} />
+              </Link>
       </div>
 
       <nav className="flex-1 px-4 space-y-1">
@@ -60,7 +61,7 @@ export default function Sidebar({ activePage }: SidebarProps) {
           <div className="w-10 h-10 rounded-full bg-muted overflow-hidden flex items-center justify-center shrink-0 border border-border group-hover:border-primary transition-colors">
             {profile ? (
               <img
-                src={`https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(profile.full_name)}`}
+                src={`https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(profile.full_name || 'Mealithic User')}`}
                 alt="User Avatar"
                 className="w-full h-full object-cover"
               />

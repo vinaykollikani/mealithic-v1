@@ -1,10 +1,17 @@
-// backend/src/config/supabase.js
+const { createClient } = require('@supabase/supabase-js');
 
-const { createClient } = require("@supabase/supabase-js");
+const supabaseUrl = process.env.SUPABASE_URL;
+const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-const supabase = createClient(
-  process.env.SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_ROLE_KEY
-);
+if (!supabaseUrl || !supabaseServiceKey) {
+  throw new Error(
+    'Missing required env vars: SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set'
+  );
+}
 
-module.exports = supabase;
+const supabase = createClient(supabaseUrl, supabaseServiceKey, {
+    auth: { persistSession: false },
+});
+
+module.exports = { supabase };
+module.exports.default = supabase;

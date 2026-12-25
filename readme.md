@@ -83,8 +83,16 @@ Before generating a meal plan, users must complete the 6-item safety screen (`us
   Result: **10/10 pass, 0 fail, 0 skipped** — covers sex-specific calorie floors, Mifflin-St Jeor BMR, combined T2D + Hypertension rules (no sodium severity split, K+ 3,500–5,000 mg/day), `food_tags` & `added_sugar_g = NULL` integrity, `is_admin` INSERT/UPDATE trigger block, RLS isolation, 6-flag safety screen gate, RBAC (`403`/`200`), IDOR swap protection (`403`), meal plan persistence (`21/21` meals), duplicate log guard (`409`), deleted debug route `404`s, `503` without `GROQ_API_KEY`, and ML fallback (`0.5`).
 - **Frontend checks:**
   - `npx tsc --noEmit`: **0 errors**
+  - `npm run lint`: **0 errors, 34 warnings** (zero `eslint-disable` comments added)
   - `npm run build`: **PASS** (15/15 routes on Next.js `16.5.3`)
   - `npm audit`: **0 vulnerabilities** (backend production `--omit=dev`: **0 vulnerabilities**; 2 dev-only moderate via `nodemon` → `minimatch`)
+- **72-profile × 7-day meal matrix test (504 days, real USDA rows & portion grams, no loosened limits):**
+  ```bash
+  cd backend && npm run test:matrix
+  ```
+  - `missing_slots`: **0** | `diet_violations`: **0** | `sodium_over_2300`: **0** | `sodium_over_1500`: **0** | `potassium_above_5000`: **0** | `cal_above_max`: **0** | `sat_fat_over_max`: **0**
+  - `added_sugar_unknown`: **504/504** (USDA SR Legacy lacks nutrient #539 — always displayed as unknown/unverifiable)
+  - Remaining real shortfalls surfaced to users via `daily_warnings` banners (not hidden): `cal_below_min` `476/504`, `potassium_below_3500` `241/504`, `fiber_below_min` `172/504`, `chol_over_150` `140/504`, `fat_over_max` `4/504`.
 - **Playwright E2E (Chromium):**
   ```bash
   python3 tests/e2e_playwright.py
@@ -98,8 +106,10 @@ See [`FEATURES.md`](FEATURES.md) for the complete route-by-route verification ma
 ## Known Limitations / Unfinished Items
 
 - Live AI chat and AI-generated recipes require `GROQ_API_KEY` (not configured locally).
-- ML ranking model trains on synthetic rule-derived data (`ml-service/training/train_model.py`); no real user preference dataset exists yet.
+- ML ranking model trains on synthetic rule-derived data (`ml-service/training/train_model.py`); it does **not** learn real user preferences.
+- `added_sugar_g` is unknown (`NULL`) for all 43 seeded USDA SR Legacy foods; the `<10% kcal` added-sugar target cannot be verified until a source with added-sugar data is added.
+- Fixed category portion grams keep many generated days below high calorie targets (and below potassium/fiber targets or above the 150 mg cholesterol cap on several non-veg templates); these are surfaced as explicit `daily_warnings` instead of loosening limits.
 - 22 permanent and 6 temporary conditions remain unsupported and hidden until sourced from published guidelines.
 - Migrations have been applied to **local Supabase CLI only** — not yet applied to any cloud Supabase project.
-- ESLint on `frontend/` still reports `14` errors (`react-hooks/set-state-in-effect`) and `36` warnings (down from `86` errors / `64` warnings).
+- ESLint on `frontend/` reports `0` errors and `34` warnings (mostly unused imports/variables and font placement warnings).
 - Previously leaked credentials identified in git history (`readme.md` / deleted `MEALITHIC_CODEBASE_FINAL.md` in commit `edd8eea`) must be rotated; history was not rewritten.

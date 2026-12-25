@@ -16,8 +16,8 @@
 | `/login` (`src/app/login/page.tsx`) | Email/password sign-in, loading state, real error message; dead `/forgot-password` & fake `rememberMe` removed | `works` | Playwright auth redirect + `next build` + `tsc --noEmit` |
 | `/signup` (`src/app/signup/page.tsx`) | Sign-up form, loading state, password length validation | `works` | Playwright steps 3 & 12 (created 2 real test users in local Supabase Auth) |
 | `/onboarding` (`src/app/onboarding/page.tsx`) | `AuthGuard skipOnboardingCheck`, 7-step form, validation, dynamic supported conditions, mandatory 6-item clinical safety screen, allergies, clinician block | `works` | Playwright steps 4 (clear → plan generated) & 12 (kidney disease → blocked with clinician notice) |
-| `/dashboard` (`src/app/dashboard/page.tsx`) | `AuthGuard`, today's meals, real `constraints_used` & `profile.bmr` transparency, `logError` surfacing, `DebugPanel` removed | `works` | Playwright steps 2 (redirect) & 4 (rendered after plan generation) |
-| `/meal-plan` (`src/app/meal-plan/page.tsx`) | 7-day plan persistence across refresh, swap dialog, recipe dialog (`title`/`why_this_works`/`added_sugar: unknown`), `showLogButton={true}` | `works` | Playwright step 5 (full reload persistence) + backend API E2E swap/log tests |
+| `/dashboard` (`src/app/dashboard/page.tsx`) | `AuthGuard`, today's meals, real `constraints_used` & `profile.bmr` transparency, `daily_warnings` + `added_sugar_notice` alerts, `added_sugar` labeled unverifiable, `logError` surfacing, `DebugPanel` removed | `works` | Playwright steps 2 (redirect) & 4 (rendered after plan generation) |
+| `/meal-plan` (`src/app/meal-plan/page.tsx`) | 7-day plan persistence across refresh, nutrition target notes banner (`daily_warnings` + `added_sugar_notice`), swap dialog, recipe dialog (`title`/`why_this_works`/`added_sugar: unknown`), `showLogButton={true}` | `works` | Playwright step 5 (full reload persistence) + backend API E2E swap/log tests |
 | `/recipes` (`src/app/recipes/page.tsx`) | Double-unwrap bug fixed, shows `unknown` when `added_sugar` is `null` | `works` | Playwright step 8 + backend E2E `GET /api/recipes/:mealId` (`added_sugar === null`) |
 | `/insights` (`src/app/insights/page.tsx`) | `Mon`–`Sun` order, macro % by calories (`4/4/9`), real `getLoggedMeals()` summary card | `works` | Playwright step 6 (`Nutrition Insights` & `Logged Today` visible) |
 | `/chatbot` (`src/app/chatbot/page.tsx`) | Sends conversation `history`, displays real `503`/error messages | `blocked_external` | Page builds & renders; backend `POST /api/chatbot/ask` verified returning honest HTTP `503` without `GROQ_API_KEY` |
@@ -67,8 +67,9 @@
 | RLS isolation | Verified `authenticated` user `u2` reads `0` rows of `u1`'s `user_profiles` (`phase2.test.js`) |
 | Backend `npm audit --omit=dev` | **0 vulnerabilities** (down from 11 total / 1 critical / 6 high). Dev-only: 2 moderate (`nodemon` → `minimatch`) |
 | Frontend `npm audit` | **0 vulnerabilities** (down from 38 / 3 critical / 19 high; upgraded `next` & `eslint-config-next` to `16.5.3`) |
-| Frontend `tsc --noEmit` & `next build` | PASS (0 errors, 15/15 static routes compiled) |
+| Frontend `tsc --noEmit`, `npm run lint`, & `next build` | PASS (`0` TS errors, **`0` ESLint errors** / `34` warnings with zero `eslint-disable` comments, 15/15 static routes compiled) |
 | Backend unit + Postgres + API tests (`npm test`) | **10/10 PASS** (0 skipped, 0 failed) |
+| 72-profile × 7-day meal matrix (`npm run test:matrix`) | **504 days run**: `0` missing slots, `0` diet violations, `0` Na > 1500 mg, `0` K+ > 5000 mg, `0` sat-fat over cap, `504/504` added sugar unknown; shortfalls surfaced via `daily_warnings` (`cal_below_min`: 476, `K<3500`: 241, `fiber_below_min`: 172, `chol>150`: 140, `fat_over_max`: 4) |
 | Playwright E2E (`python3 tests/e2e_playwright.py`) | **12/12 journeys PASS** (0 HTTP 5xx excl. 503) |
 | Diagnostic scripts (`backend/scripts/*`) | `removed` |
-| 19 unused legacy services in `backend/src/services/` | Kept untouched pending user approval for deletion |
+| 19 unused legacy services in `backend/src/services/` | `removed` (verified 0 code imports across 102 source files; 18 active services remain) |

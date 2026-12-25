@@ -67,7 +67,39 @@ export default function RecipesPage() {
   };
 
   useEffect(() => {
-    void loadMeals();
+    let active = true;
+    getWeeklyPlan()
+      .then((weekly) => {
+        if (!active) return;
+        const rows: MealRow[] = [];
+        for (const item of weekly?.meal_plan_items || []) {
+          const m = item.meals;
+          if (!m) continue;
+          rows.push({
+            item_id: item.item_id,
+            meal_id: m.meal_id,
+            day_number: item.day_number,
+            type: (item.meal_type || 'meal').replace(/_/g, ' '),
+            name: m.name,
+            items: Array.isArray(m.item_names) ? m.item_names : [],
+            kcal: m.total_calories || 0,
+            p: m.total_protein || 0,
+            c: m.total_carbs || 0,
+            f: m.total_fat || 0,
+          });
+        }
+        setMeals(rows);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : 'Could not load your meal plan.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleViewRecipe = async (meal: MealRow) => {

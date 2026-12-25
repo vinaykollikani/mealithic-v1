@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   User, Utensils, Activity, ShieldAlert, Save, Loader2, Check, AlertCircle,
@@ -116,17 +116,6 @@ function ProfileSection({ profile, onSaved }: { profile: HydratedProfile | null;
   const [goal, setGoal] = useState(norm(profile?.goal, 'maintain'));
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!profile) return;
-    setFullName(profile.full_name ?? '');
-    setAge(String(profile.age ?? ''));
-    setGender(norm(profile.gender, 'male'));
-    setHeightCm(String(profile.height_cm ?? ''));
-    setWeightKg(String(profile.weight_kg ?? ''));
-    setActivityLevel(norm(profile.activity_level, 'moderate'));
-    setGoal(norm(profile.goal, 'maintain'));
-  }, [profile]);
 
   const save = async () => {
     setErrorMsg(null);
@@ -246,18 +235,6 @@ function SafetyScreenSection({ profile, onSaved }: { profile: HydratedProfile | 
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!existing) return;
-    setForm({
-      has_kidney_disease: Boolean(existing.has_kidney_disease),
-      takes_potassium_affecting_meds: Boolean(existing.takes_potassium_affecting_meds),
-      is_pregnant: Boolean(existing.is_pregnant),
-      is_under_18: Boolean(existing.is_under_18),
-      takes_glucose_lowering_meds: Boolean(existing.takes_glucose_lowering_meds),
-      has_food_allergies_or_celiac: Boolean(existing.has_food_allergies_or_celiac),
-    });
-  }, [existing]);
-
   const anyFlagged = Object.values(form).some(Boolean);
 
   const items: Array<{ key: keyof typeof form; label: string }> = [
@@ -330,13 +307,6 @@ function PreferencesSection({ profile, onSaved }: { profile: HydratedProfile | n
   const [status, setStatus] = useState<SaveStatus>('idle');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!profile) return;
-    setDietStyle(normLC(profile.diet_style, 'veg'));
-    setCuisine(normLC(profile.cuisine, 'indian'));
-    setMealFrequency(String(profile.meal_frequency ?? '3'));
-  }, [profile]);
-
   const save = async () => {
     setErrorMsg(null);
     setStatus('saving');
@@ -396,7 +366,12 @@ function PreferencesSection({ profile, onSaved }: { profile: HydratedProfile | n
 }
 
 function ConditionsSection({ profile, onSaved }: { profile: HydratedProfile | null; onSaved: () => Promise<void> }) {
-  const [conditions, setConditions] = useState<Condition[]>([]);
+  const [conditions, setConditions] = useState<Condition[]>(() =>
+    (profile?.conditions ?? []).map((c) => ({
+      name: c.name,
+      severity: c.severity ?? 'moderate',
+    }))
+  );
   const [allConditions, setAllConditions] = useState<SupportedCondition[]>([]);
   const [showPicker, setShowPicker] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -404,27 +379,19 @@ function ConditionsSection({ profile, onSaved }: { profile: HydratedProfile | nu
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loadingList, setLoadingList] = useState(false);
 
-  useEffect(() => {
-    if (!profile?.conditions) return;
-    setConditions(
-      profile.conditions.map((c) => ({
-        name: c.name,
-        severity: c.severity ?? 'moderate',
-      }))
-    );
-  }, [profile]);
-
-  useEffect(() => {
-    if (!showPicker || allConditions.length > 0) return;
-    setLoadingList(true);
-    setErrorMsg(null);
-    getSupportedConditions()
-      .then((list) => setAllConditions(list))
-      .catch((err: unknown) => {
-        setErrorMsg(err instanceof Error ? err.message : 'Failed to load supported conditions.');
-      })
-      .finally(() => setLoadingList(false));
-  }, [showPicker, allConditions.length]);
+  const openPicker = () => {
+    setShowPicker(true);
+    if (allConditions.length === 0) {
+      setLoadingList(true);
+      setErrorMsg(null);
+      getSupportedConditions()
+        .then((list) => setAllConditions(list))
+        .catch((err: unknown) => {
+          setErrorMsg(err instanceof Error ? err.message : 'Failed to load supported conditions.');
+        })
+        .finally(() => setLoadingList(false));
+    }
+  };
 
   const handleRemove = (name: string) =>
     setConditions((prev) => prev.filter((c) => c.name !== name));
@@ -509,7 +476,7 @@ function ConditionsSection({ profile, onSaved }: { profile: HydratedProfile | nu
       <div className="flex items-center gap-3">
         <button
           type="button"
-          onClick={() => setShowPicker(true)}
+          onClick={openPicker}
           className="flex items-center gap-2 px-4 py-2.5 bg-muted hover:bg-muted/70 text-foreground rounded-xl text-sm font-semibold transition-all"
         >
           <Plus className="w-4 h-4" />
@@ -639,10 +606,26 @@ export default function SettingsPage() {
               </div>
             ) : (
               <>
-                <ProfileSection profile={profile} onSaved={refetchProfile} />
-                <SafetyScreenSection profile={profile} onSaved={refetchProfile} />
-                <PreferencesSection profile={profile} onSaved={refetchProfile} />
-                <ConditionsSection profile={profile} onSaved={refetchProfile} />
+                <ProfileSection
+                  key={`prof-${profile?.id ?? 'new'}-${profile?.age ?? ''}-${profile?.weight_kg ?? ''}-${profile?.height_cm ?? ''}-${profile?.goal ?? ''}-${profile?.activity_level ?? ''}-${profile?.gender ?? ''}`}
+                  profile={profile}
+                  onSaved={refetchProfile}
+                />
+                <SafetyScreenSection
+                  key={`safe-${profile?.id ?? 'new'}-${profile?.safety_screen?.screened_at ?? 'none'}`}
+                  profile={profile}
+                  onSaved={refetchProfile}
+                />
+                <PreferencesSection
+                  key={`pref-${profile?.id ?? 'new'}-${profile?.diet_style ?? ''}-${profile?.cuisine ?? ''}-${profile?.meal_frequency ?? ''}`}
+                  profile={profile}
+                  onSaved={refetchProfile}
+                />
+                <ConditionsSection
+                  key={`cond-${profile?.id ?? 'new'}-${(profile?.conditions ?? []).map((c) => `${c.name}:${c.severity}`).join(',')}`}
+                  profile={profile}
+                  onSaved={refetchProfile}
+                />
                 <AccountSection email={profile?.email ?? ''} />
               </>
             )}

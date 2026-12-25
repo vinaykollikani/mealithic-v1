@@ -119,8 +119,6 @@ export default function MealithicOnboarding() {
 
   useEffect(() => {
     let active = true;
-    setLoadingConditions(true);
-    setConditionsError(null);
     getSupportedConditions()
       .then((list) => {
         if (active) setSupportedConditions(list);

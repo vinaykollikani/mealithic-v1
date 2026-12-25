@@ -50,10 +50,27 @@ export default function RecipeModal({ isOpen, onClose, mealId, mealName }: Recip
   }, [mealId]);
 
   useEffect(() => {
-    if (isOpen && mealId) {
-      void fetchRecipe();
-    }
-  }, [isOpen, mealId, fetchRecipe]);
+    if (!isOpen || !mealId) return;
+    let active = true;
+    getRecipe(mealId)
+      .then((data) => {
+        if (active) {
+          setRecipe(data as RecipeData);
+          setError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : 'Failed to load recipe. Please try again.');
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOpen, mealId]);
 
   if (!isOpen) return null;
 

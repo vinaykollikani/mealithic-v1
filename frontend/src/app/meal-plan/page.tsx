@@ -3,7 +3,7 @@
 // frontend/src/app/meal-plan/page.tsx — UI REDESIGN (all logic unchanged)
 // Wellness theme: white cards, sage-green accents, clean macros grid.
 
-import React, { useState, useCallback, useEffect } from "react";
+import React, { useState, useCallback, useEffect, useMemo } from "react";
 import {
   RotateCw, X, Check, AlertCircle, Sparkles,
   Clock, ChefHat, Loader2, ArrowRight,
@@ -299,68 +299,78 @@ export default function MealPlanPage() {
   const { weeklyPlan, loggedMeals: loggedMealsResponse, isLoading, planError, hasMealPlan, isGenerating, generationError, generatePlan } = useMealPlan();
 
   const [activeTab, setActiveTab]           = useState<string>("Mon");
-  const [activeMeals, setActiveMeals]       = useState<DailyMeals>(emptyDays());
+  const [swappedMeals, setSwappedMeals]     = useState<Record<number, SwapOption>>({});
+  const [localLoggedIds, setLocalLoggedIds] = useState<Set<number>>(new Set());
   const [swapOptions, setSwapOptions]       = useState<SwapOption[]>([]);
   const [swapTarget, setSwapTarget]         = useState<MealItem|null>(null);
   const [recipe, setRecipe]                 = useState<RecipeData|null>(null);
-  const [loggedMeals, setLoggedMeals]       = useState<Set<number>>(new Set());
   const [loggingId, setLoggingId]           = useState<number|null>(null);
-  const [dailyTotals, setDailyTotals]       = useState<DailyTotals>({ calories:0, protein:0, carbs:0, fat:0, calorieTarget:2000 });
   const [isLoadingSwaps, setIsLoadingSwaps] = useState(false);
   const [isLoadingRecipe, setIsLoadingRecipe] = useState(false);
   const [toast, setToast]                   = useState<{ message: string; type: "success"|"error" }|null>(null);
 
   const showToast = useCallback((message: string, type: "success"|"error") => setToast({ message, type }), []);
 
-  // ── Rebuild meal grid (logic unchanged) ───────────────────────────────────
-  useEffect(() => {
+  const activeMeals = useMemo<DailyMeals>(() => {
     const grouped = emptyDays();
     if (weeklyPlan?.meal_plan_items?.length) {
       weeklyPlan.meal_plan_items.forEach((item) => {
         const dayKey = DAY_ABBR[(item.day_number - 1) % 7] || "Mon";
         const m = item.meals || {};
-        grouped[dayKey].push({
-          meal_id: m.meal_id ?? item.meal_id, item_id: item.item_id, plan_id: item.plan_id,
-          name: m.name || "",
-          items: Array.isArray(m.item_names) ? m.item_names.map((i) => typeof i === "string" ? i : String(i)) : ensureArray(m.name),
-          meal_type: item.meal_type || m.meal_type || "meal",
-          total_calories: m.total_calories ?? 0, total_protein: m.total_protein ?? 0,
-          total_carbs: m.total_carbs ?? m.carbs ?? 0, total_fat: m.total_fat ?? 0,
-          total_fiber: m.total_fiber ?? 0, cuisine: m.cuisine || "", insight: m.insight || "",
-        });
+        const swapped = swappedMeals[item.item_id];
+        if (swapped) {
+          grouped[dayKey].push({
+            meal_id: swapped.new_meal_id, item_id: item.item_id, plan_id: item.plan_id,
+            name: swapped.name,
+            items: ensureArray(swapped.items || swapped.name),
+            meal_type: item.meal_type || m.meal_type || "meal",
+            total_calories: swapped.total_calories, total_protein: swapped.total_protein,
+            total_carbs: swapped.total_carbs, total_fat: swapped.total_fat,
+            total_fiber: m.total_fiber ?? 0, cuisine: m.cuisine || "", insight: "",
+          });
+        } else {
+          grouped[dayKey].push({
+            meal_id: m.meal_id ?? item.meal_id, item_id: item.item_id, plan_id: item.plan_id,
+            name: m.name || "",
+            items: Array.isArray(m.item_names) ? m.item_names.map((i) => typeof i === "string" ? i : String(i)) : ensureArray(m.name),
+            meal_type: item.meal_type || m.meal_type || "meal",
+            total_calories: m.total_calories ?? 0, total_protein: m.total_protein ?? 0,
+            total_carbs: m.total_carbs ?? m.carbs ?? 0, total_fat: m.total_fat ?? 0,
+            total_fiber: m.total_fiber ?? 0, cuisine: m.cuisine || "", insight: m.insight || "",
+          });
+        }
       });
       DAY_ABBR.forEach(day => {
         grouped[day].sort((a, b) => (MEAL_ORDER[a.meal_type] ?? 99) - (MEAL_ORDER[b.meal_type] ?? 99));
       });
     }
-    setActiveMeals(grouped);
-    if (loggedMealsResponse?.logs?.length) {
-      setLoggedMeals(new Set(loggedMealsResponse.logs.map((m) => Number(m.meal_id))));
-    } else {
-      setLoggedMeals(new Set());
-    }
-  }, [weeklyPlan, loggedMealsResponse]);
+    return grouped;
+  }, [weeklyPlan, swappedMeals]);
 
-  useEffect(() => {
+  const loggedMeals = useMemo<Set<number>>(() => {
+    const ids = new Set<number>(localLoggedIds);
+    if (loggedMealsResponse?.logs?.length) {
+      loggedMealsResponse.logs.forEach((m) => ids.add(Number(m.meal_id)));
+    }
+    return ids;
+  }, [loggedMealsResponse, localLoggedIds]);
+
+  const dailyTotals = useMemo<DailyTotals>(() => {
     const meals = activeMeals[activeTab] || [];
     const totals = meals.reduce((acc, m) => ({
       calories: acc.calories + m.total_calories, protein: acc.protein + m.total_protein,
       carbs: acc.carbs + m.total_carbs,           fat: acc.fat + m.total_fat,
-    }), { calories:0, protein:0, carbs:0, fat:0 });
-    setDailyTotals(prev => ({ ...prev, ...totals }));
-  }, [activeMeals, activeTab]);
-
-  useEffect(() => {
-    const target = weeklyPlan?.calorie_target || profile?.calorie_target;
-    if (target) setDailyTotals(prev => ({ ...prev, calorieTarget: Number(target) }));
-  }, [weeklyPlan, profile]);
+    }), { calories: 0, protein: 0, carbs: 0, fat: 0 });
+    const calorieTarget = Number(weeklyPlan?.calorie_target || profile?.calorie_target || 2000);
+    return { ...totals, calorieTarget };
+  }, [activeMeals, activeTab, weeklyPlan, profile]);
 
   const handleLog = useCallback(async (meal: MealItem) => {
     if (loggedMeals.has(meal.meal_id)) return;
     setLoggingId(meal.meal_id);
     try {
       await logMeal(meal.meal_id);
-      setLoggedMeals(prev => new Set([...prev, meal.meal_id]));
+      setLocalLoggedIds(prev => new Set([...prev, meal.meal_id]));
       showToast("Meal logged!", "success");
     } catch { showToast("Failed to log meal.", "error"); }
     finally   { setLoggingId(null); }
@@ -383,22 +393,11 @@ export default function MealPlanPage() {
   const handleSwapConfirm = useCallback(async (itemId: number, newMealId: number, newMeal: SwapOption) => {
     try {
       await confirmSwap(itemId, newMealId);
-      setActiveMeals(prev => {
-        const updated = { ...prev };
-        updated[activeTab] = updated[activeTab].map(m =>
-          m.item_id === itemId
-            ? { ...m, meal_id: newMeal.new_meal_id, name: newMeal.name,
-                items: ensureArray(newMeal.items || newMeal.name),
-                total_calories: newMeal.total_calories, total_protein: newMeal.total_protein,
-                total_carbs: newMeal.total_carbs, total_fat: newMeal.total_fat, insight: "" }
-            : m
-        );
-        return updated;
-      });
+      setSwappedMeals(prev => ({ ...prev, [itemId]: newMeal }));
       setSwapTarget(null);
       showToast("Meal swapped!", "success");
     } catch { showToast("Failed to swap meal.", "error"); }
-  }, [activeTab, showToast]);
+  }, [showToast]);
 
   const currentMeals = activeMeals[activeTab] || [];
 
@@ -440,6 +439,23 @@ export default function MealPlanPage() {
                 </button>
               ))}
             </div>
+
+            {!isLoading && (Boolean(weeklyPlan?.added_sugar_notice) || (Array.isArray(weeklyPlan?.daily_warnings) && weeklyPlan.daily_warnings.length > 0)) && (
+              <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 space-y-1">
+                <p className="font-semibold flex items-center gap-1.5">
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                  Nutrition target notes
+                </p>
+                {typeof weeklyPlan?.added_sugar_notice === 'string' && weeklyPlan.added_sugar_notice && (
+                  <p>{weeklyPlan.added_sugar_notice}</p>
+                )}
+                {Array.isArray(weeklyPlan?.daily_warnings) && (() => {
+                  const dayNum = DAY_ABBR.indexOf(activeTab as typeof DAY_ABBR[number]) + 1;
+                  const dayMsgs = (weeklyPlan.daily_warnings as string[]).filter(w => w.startsWith(`Day ${dayNum}:`));
+                  return dayMsgs.map((msg, i) => <p key={i}>• {msg}</p>);
+                })()}
+              </div>
+            )}
 
             {/* ── Errors ──────────────────────────────────────────────────── */}
             {planError === "no_plan" && !isLoading ? (

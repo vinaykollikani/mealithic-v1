@@ -143,11 +143,41 @@ export default function AdminDashboardPage() {
   }, []);
 
   useEffect(() => {
-    if (activeTab === 'foods') void loadFoods();
-    if (activeTab === 'conditions') void loadConditions();
-    if (activeTab === 'templates') void loadTemplates();
-    if (activeTab === 'analytics') void loadStats();
-  }, [activeTab, loadFoods, loadConditions, loadTemplates, loadStats]);
+    let active = true;
+    const onError = (e: unknown) => {
+      if (!active) return;
+      setError(e instanceof Error ? e.message : `Failed to load ${activeTab}`);
+    };
+    const onDone = () => {
+      if (active) setLoading(false);
+    };
+
+    if (activeTab === 'foods') {
+      adminGetFoods()
+        .then((res) => { if (active) { setError(null); setFoods(Array.isArray(res) ? res : []); } })
+        .catch(onError)
+        .finally(onDone);
+    } else if (activeTab === 'conditions') {
+      adminGetConditionRules()
+        .then((res) => { if (active) { setError(null); setConditions(Array.isArray(res) ? res : []); } })
+        .catch(onError)
+        .finally(onDone);
+    } else if (activeTab === 'templates') {
+      adminGetMealTemplates()
+        .then((res) => { if (active) { setError(null); setTemplates(Array.isArray(res) ? res : []); } })
+        .catch(onError)
+        .finally(onDone);
+    } else {
+      adminGetStats()
+        .then((res) => { if (active) { setError(null); setStats(res); } })
+        .catch(onError)
+        .finally(onDone);
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [activeTab]);
 
   const handleAddFood = async () => {
     if (!newFood.name.trim()) {

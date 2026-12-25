@@ -52,7 +52,23 @@ export default function TemporaryConditionsPage() {
   };
 
   useEffect(() => {
-    void loadConditions();
+    let active = true;
+    Promise.all([getTemporaryConditions(), getActiveTemporaryConditions()])
+      .then(([list, activeRows]) => {
+        if (!active) return;
+        setConditions(Array.isArray(list) ? list : []);
+        setActiveConditions(Array.isArray(activeRows) ? activeRows : []);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : 'Failed to load temporary conditions');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleActivateClick = async (conditionId: number) => {

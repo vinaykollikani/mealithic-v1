@@ -483,13 +483,3 @@ Contributions are welcome.
 * FastAPI
 * Next.js
 * Tailwind CSS
-
----
-
-<!-- MealithicPass04 -->
-
-<!-- https://fzqrybqitoffcwrrrzgn.supabase.co -->
-
-<!-- eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ6cXJ5YnFpdG9mZmN3cnJyemduIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzUyNTMzNjEsImV4cCI6MjA5MDgyOTM2MX0.DsOL0qDpa1hnMQQIDR5oonAeIi_j1KnWgkk6r5tBWOo -->
-
-<!-- eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ6cXJ5YnFpdG9mZmN3cnJyemduIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3NTI1MzM2MSwiZXhwIjoyMDkwODI5MzYxfQ.xSxxVxsvPW5Ixjb2Tc49CWufmOv7y_zDQOxwA_Pe0KQ -->

@@ -5,7 +5,7 @@ const router = express.Router();
 const { supabase } = require('../config/supabase');
 const mealController = require('../controllers/mealController');
 const MealPlanController = require('../controllers/MealPlanController');
-const { summarizePlan } = require('../services/mealOrchestrator');
+const { summarizePlan, evaluateDailyWarnings } = require('../services/mealOrchestrator');
 const { mealGenLimiter } = require('../middleware/rateLimiter');
 const { sendSuccess, sendError, asyncHandler } = require('../utils/responseHandler');
 
@@ -77,6 +77,7 @@ async function getPlanItems(planId) {
         total_sugar,
         total_added_sugar,
         total_sodium,
+        food_ids,
         cuisine,
         diet_style,
         insight
@@ -102,6 +103,24 @@ router.get('/weekly', asyncHandler(async (req, res) => {
   const items = await getPlanItems(plan.plan_id);
   const summary = summarizePlan(items, plan.calorie_target);
 
+  const uniqueFoodIds = [
+    ...new Set(
+      items
+        .flatMap(it => String(it.meals?.food_ids || '').split(','))
+        .map(s => Number.parseInt(s.trim(), 10))
+        .filter(n => Number.isInteger(n) && n > 0)
+    ),
+  ];
+  let foodsById = new Map();
+  if (uniqueFoodIds.length > 0) {
+    const { data: foods } = await supabase
+      .from('foods')
+      .select('food_id, category, name, food_tags, calories, sodium_mg, potassium_mg, fiber_g, fat_g, saturated_fat_g, cholesterol_mg, added_sugar_g')
+      .in('food_id', uniqueFoodIds);
+    foodsById = new Map((foods || []).map(f => [String(f.food_id), f]));
+  }
+  const compliance = evaluateDailyWarnings(items, foodsById, plan.constraints_used || {});
+
   return sendSuccess(res, {
     plan_id: plan.plan_id,
     calorie_target: plan.calorie_target,
@@ -115,6 +134,10 @@ router.get('/weekly', asyncHandler(async (req, res) => {
     weekly_stats: computeWeeklyStats(items),
     constraints_used: plan.constraints_used,
     generation_metadata: plan.generation_metadata,
+    added_sugar_status: compliance.added_sugar_status,
+    added_sugar_notice: compliance.added_sugar_notice,
+    daily_nutrition: compliance.days,
+    daily_warnings: compliance.warnings,
   });
 }));
 

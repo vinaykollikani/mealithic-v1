@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node src/app.js",
     "dev": "nodemon src/app.js",
-    "test": "node --test --test-force-exit tests/phase2.test.js"
+    "test": "node --test --test-force-exit tests/phase2.test.js",
+    "test:matrix": "node tests/mealMatrix.test.js"
   },
   "keywords": [],
   "author": "",

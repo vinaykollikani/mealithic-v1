@@ -1,7 +1,7 @@
 'use strict';
 
 const { buildConstraints } = require('./ruleEngineService');
-const { buildMealPlan, normalizeDietStyle } = require('./mealCompositionEngine');
+const { buildMealPlan, normalizeDietStyle, portionGramsForFood } = require('./mealCompositionEngine');
 const { generateInsightsForPlan } = require('./aiMealService');
 const { supabase } = require('../config/supabase');
 const cache = require('../utils/cache');
@@ -134,6 +134,7 @@ async function loadPlanItems(planId) {
         total_sugar,
         total_added_sugar,
         total_sodium,
+        food_ids,
         cuisine,
         diet_style,
         insight
@@ -145,6 +146,126 @@ async function loadPlanItems(planId) {
 
   if (error) throw new Error(`Failed to load generated plan items: ${error.message}`);
   return data || [];
+}
+
+/**
+ * Evaluates each day (1..7) against guideline limits using real portion-scaled
+ * public.foods values. Never loosens limits and always reports unknown added sugar.
+ */
+function evaluateDailyWarnings(planItems = [], foodsById = new Map(), constraints = {}) {
+  const byDay = new Map();
+  for (const item of planItems) {
+    const day = Number(item.day_number) || 1;
+    if (!byDay.has(day)) {
+      byDay.set(day, {
+        day_number: day,
+        calories: 0,
+        sodium_mg: 0,
+        potassium_mg: 0,
+        fiber_g: 0,
+        fat_g: 0,
+        saturated_fat_g: 0,
+        cholesterol_mg: 0,
+        added_sugar_unknown: false,
+        warnings: [],
+      });
+    }
+    const d = byDay.get(day);
+    const meal = item.meals || item.meal || {};
+    const ids = String(meal.food_ids || '').split(',').map(s => s.trim()).filter(Boolean);
+    if (ids.length === 0) {
+      d.calories += Number(meal.total_calories || 0);
+      d.sodium_mg += Number(meal.total_sodium || 0);
+      d.fiber_g += Number(meal.total_fiber || 0);
+      d.fat_g += Number(meal.total_fat || 0);
+      if (meal.total_added_sugar == null) d.added_sugar_unknown = true;
+      continue;
+    }
+    for (const id of ids) {
+      const f = foodsById.get(id);
+      if (!f) continue;
+      const scale = portionGramsForFood(f) / 100;
+      d.calories += Number(f.calories || 0) * scale;
+      d.sodium_mg += Number(f.sodium_mg || 0) * scale;
+      d.potassium_mg += Number(f.potassium_mg || 0) * scale;
+      d.fiber_g += Number(f.fiber_g || 0) * scale;
+      d.fat_g += Number(f.fat_g || 0) * scale;
+      d.saturated_fat_g += Number(f.saturated_fat_g || 0) * scale;
+      d.cholesterol_mg += Number(f.cholesterol_mg || 0) * scale;
+      if (f.added_sugar_g == null) d.added_sugar_unknown = true;
+    }
+  }
+
+  let anyAddedSugarUnknown = false;
+  const days = [];
+  const allWarnings = [];
+  const r1 = (v) => Math.round(v * 10) / 10;
+
+  for (const [, d] of [...byDay.entries()].sort((a, b) => a[0] - b[0])) {
+    const cal = Math.round(d.calories);
+    const na = Math.round(d.sodium_mg);
+    const k = Math.round(d.potassium_mg);
+    const fib = r1(d.fiber_g);
+    const fat = r1(d.fat_g);
+    const sat = r1(d.saturated_fat_g);
+    const chol = Math.round(d.cholesterol_mg);
+
+    const w = [];
+    if (constraints.calories_min != null && cal < Number(constraints.calories_min)) {
+      w.push(`Day ${d.day_number}: calories (${cal} kcal) below minimum (${constraints.calories_min} kcal)`);
+    }
+    if (constraints.calories_max != null && cal > Number(constraints.calories_max)) {
+      w.push(`Day ${d.day_number}: calories (${cal} kcal) above maximum (${constraints.calories_max} kcal)`);
+    }
+    if (constraints.sodium_max_mg != null && na > Number(constraints.sodium_max_mg)) {
+      w.push(`Day ${d.day_number}: sodium (${na} mg) exceeds ${constraints.sodium_max_mg} mg limit`);
+    }
+    if (constraints.potassium_min_mg != null && k < Number(constraints.potassium_min_mg)) {
+      w.push(`Day ${d.day_number}: potassium (${k} mg) below ${constraints.potassium_min_mg} mg target`);
+    }
+    if (constraints.potassium_max_mg != null && k > Number(constraints.potassium_max_mg)) {
+      w.push(`Day ${d.day_number}: potassium (${k} mg) above ${constraints.potassium_max_mg} mg limit`);
+    }
+    if (constraints.fiber_min_g != null && fib < Number(constraints.fiber_min_g)) {
+      w.push(`Day ${d.day_number}: fiber (${fib} g) below ${constraints.fiber_min_g} g target`);
+    }
+    if (constraints.fat_max_g != null && fat > Number(constraints.fat_max_g)) {
+      w.push(`Day ${d.day_number}: total fat (${fat} g) above ${constraints.fat_max_g} g limit`);
+    }
+    if (constraints.saturated_fat_max_g != null && sat > Number(constraints.saturated_fat_max_g)) {
+      w.push(`Day ${d.day_number}: saturated fat (${sat} g) above ${constraints.saturated_fat_max_g} g limit`);
+    }
+    if (constraints.cholesterol_max_mg != null && chol > Number(constraints.cholesterol_max_mg)) {
+      w.push(`Day ${d.day_number}: cholesterol (${chol} mg) above ${constraints.cholesterol_max_mg} mg limit`);
+    }
+    if (d.added_sugar_unknown) {
+      anyAddedSugarUnknown = true;
+    }
+
+    days.push({
+      day_number: d.day_number,
+      calories: cal,
+      sodium_mg: na,
+      potassium_mg: k,
+      fiber_g: fib,
+      fat_g: fat,
+      saturated_fat_g: sat,
+      cholesterol_mg: chol,
+      added_sugar_g: d.added_sugar_unknown ? null : 0,
+      added_sugar_status: d.added_sugar_unknown ? 'unknown' : 'known',
+      warnings: w,
+    });
+    allWarnings.push(...w);
+  }
+
+  return {
+    added_sugar_status: anyAddedSugarUnknown ? 'unknown' : 'known',
+    added_sugar_notice: anyAddedSugarUnknown
+      ? 'Added sugar is unknown for seeded USDA SR Legacy foods — this limit cannot be verified as met.'
+      : null,
+    days,
+    warnings: allWarnings,
+  };
 }
 
 // ─── fetchUserContext ─────────────────────────────────────────────────────────
@@ -224,17 +345,21 @@ async function generateMealPlan(userId) {
     fetchUserContext(userId),
   ]);
 
-  let constraints = { calories_target: 2000, calories_min: 1800, calories_max: 2200 };
-  if (constraintsResult.status === 'fulfilled' && constraintsResult.value) {
-    constraints = constraintsResult.value;
-  } else {
-    console.warn('[orchestrator] buildConstraints failed, using defaults:', constraintsResult.reason);
+  if (constraintsResult.status !== 'fulfilled' || !constraintsResult.value) {
+    const reason = constraintsResult.status === 'rejected'
+      ? constraintsResult.reason?.message || String(constraintsResult.reason)
+      : 'empty constraints returned';
+    throw new Error(`Failed to compute nutrition constraints: ${reason}`);
   }
+  const constraints = constraintsResult.value;
 
-  const { profile, prefs, conditions } =
-    userContextResult.status === 'fulfilled'
-      ? userContextResult.value
-      : { profile: null, prefs: null, conditions: [] };
+  if (userContextResult.status !== 'fulfilled' || !userContextResult.value) {
+    const reason = userContextResult.status === 'rejected'
+      ? userContextResult.reason?.message || String(userContextResult.reason)
+      : 'empty user context returned';
+    throw new Error(`Failed to load user context: ${reason}`);
+  }
+  const { profile, prefs, conditions } = userContextResult.value;
 
   // FIX: user_preferences has diet_preference + cuisine_preferences (text[]), not diet_style/cuisine
   const dietStyle = normalizeDietStyle(prefs?.diet_preference || profile?.diet_style);
@@ -252,6 +377,7 @@ async function generateMealPlan(userId) {
     conditions,
     diet_style: dietStyle,
     cuisine: cuisinePreference,
+    meal_frequency: mealFrequency,
   };
 
   const startDate = new Date();
@@ -271,7 +397,7 @@ async function generateMealPlan(userId) {
       .from('meal_plans')
       .insert({
         user_id: userId,
-        calorie_target: constraints.calories_target || 2000,
+        calorie_target: constraints.calories_target,
         start_date: startDate.toISOString(),
         end_date: endDate.toISOString(),
         constraints_used: constraints,
@@ -286,7 +412,7 @@ async function generateMealPlan(userId) {
     supabase
       .from('foods')
       .select(
-        'food_id, name, category, diet_style, cuisine, calories, protein_g, carbs_g, fat_g, fiber_g, sugar_g, sodium_mg, glycemic_index, allergens, food_tags'
+        'food_id, name, category, diet_style, cuisine, calories, protein_g, carbs_g, fat_g, saturated_fat_g, fiber_g, sugar_g, added_sugar_g, sodium_mg, potassium_mg, cholesterol_mg, glycemic_index, allergens, food_tags'
       ),
   ]);
 
@@ -371,6 +497,8 @@ async function generateMealPlan(userId) {
 
   const planItems = await loadPlanItems(plan.plan_id);
   const summary = summarizePlan(planItems, plan.calorie_target);
+  const foodsById = new Map((foodsRes.data || []).map(f => [String(f.food_id), f]));
+  const compliance = evaluateDailyWarnings(planItems, foodsById, constraints);
 
   if (Object.values(summary.meals).every(bucket => bucket.length === 0)) {
     throw new Error('Generated plan loaded with empty meal buckets');
@@ -389,9 +517,9 @@ async function generateMealPlan(userId) {
       user_id: userId,
       user_constraints: constraints,
       generation_params: { meal_types: mealTypes, diet_style: dietStyle },
-      ai_model_used: process.env.GEMINI_MODEL || null,
-      validation_passed: true,
-      validation_errors: [],
+      ai_model_used: process.env.GROQ_MODEL || null,
+      validation_passed: compliance.warnings.length === 0,
+      validation_errors: compliance.warnings,
       final_meal_plan: summary,
       generation_duration_ms: Date.now() - startedAt,
     });
@@ -410,6 +538,10 @@ async function generateMealPlan(userId) {
     calorie_target: plan.calorie_target,
     meals: summary.meals,
     totalNutrition: summary.totalNutrition,
+    added_sugar_status: compliance.added_sugar_status,
+    added_sugar_notice: compliance.added_sugar_notice,
+    daily_nutrition: compliance.days,
+    daily_warnings: compliance.warnings,
   };
 }
 
@@ -418,4 +550,5 @@ module.exports = {
   summarizePlan,
   publicMeal,
   getMealTypes,
+  evaluateDailyWarnings,
 };

@@ -295,12 +295,14 @@ function calculateMealTotals(foodItems) {
       total_added_sugar: null,
       total_sodium: 0,
       total_potassium: null,
+      total_cholesterol: null,
     };
   }
 
   let hasUnknownAddedSugar = false;
   let hasUnknownSatFat = false;
   let hasUnknownPotassium = false;
+  let hasUnknownCholesterol = false;
 
   const totals = foodItems.reduce(
     (acc, food) => {
@@ -314,6 +316,9 @@ function calculateMealTotals(foodItems) {
       if (food.potassium_mg === null || food.potassium_mg === undefined) {
         hasUnknownPotassium = true;
       }
+      if (food.cholesterol_mg === null || food.cholesterol_mg === undefined) {
+        hasUnknownCholesterol = true;
+      }
       return {
         total_calories:      acc.total_calories      + Number(food.calories || 0) * scale,
         total_protein:       acc.total_protein       + Number(food.protein_g || 0) * scale,
@@ -325,6 +330,7 @@ function calculateMealTotals(foodItems) {
         total_added_sugar:   acc.total_added_sugar   + Number(food.added_sugar_g || 0) * scale,
         total_sodium:        acc.total_sodium        + Number(food.sodium_mg || 0) * scale,
         total_potassium:     acc.total_potassium     + Number(food.potassium_mg || 0) * scale,
+        total_cholesterol:   acc.total_cholesterol   + Number(food.cholesterol_mg || 0) * scale,
       };
     },
     {
@@ -338,6 +344,7 @@ function calculateMealTotals(foodItems) {
       total_added_sugar: 0,
       total_sodium: 0,
       total_potassium: 0,
+      total_cholesterol: 0,
     }
   );
 
@@ -354,6 +361,7 @@ function calculateMealTotals(foodItems) {
     total_added_sugar:   hasUnknownAddedSugar ? null : round1(totals.total_added_sugar),
     total_sodium:        round1(totals.total_sodium),
     total_potassium:     hasUnknownPotassium ? null : round1(totals.total_potassium),
+    total_cholesterol:   hasUnknownCholesterol ? null : round1(totals.total_cholesterol),
   };
 }
 
@@ -396,6 +404,20 @@ async function buildMealFromTemplate(template, dietStyle, userContext, condition
       return null;
     }
 
+    const mealCount = Math.max(2, Number(userContext?.meal_frequency) || 3);
+    const mealFactor = String(template.meal_type || '').includes('snack') ? 0.15 : (1 / Math.min(mealCount, 3));
+    if (
+      strictValidation &&
+      conditions.cholesterol_max_mg != null &&
+      totals.total_cholesterol != null &&
+      totals.total_cholesterol > Number(conditions.cholesterol_max_mg) * mealFactor
+    ) {
+      console.warn(
+        `[mealCompositionEngine] Cholesterol rejection: ${totals.total_cholesterol}mg > ${Math.round(conditions.cholesterol_max_mg * mealFactor)}mg`
+      );
+      return null;
+    }
+
     // 3. Build meal object using AI metadata where possible
     const meal = {
       name: template.meal_name || generateProfessionalMealName(mappingResult.item_names, template.cuisine || 'indian', template.meal_type),
@@ -411,10 +433,39 @@ async function buildMealFromTemplate(template, dietStyle, userContext, condition
 
     meal.content_hash = generateContentHash(meal);
 
-    // Soft validation — track violations but don't reject
+    // Soft validation — track violations and rank candidates toward actual targets
     const validation = conditionValidator.validateMealForConditions(totals, conditions);
-    meal.condition_violations = validation.violations;
-    meal.condition_score = validation.isValid ? 10 : Math.max(0, 10 - validation.violations.length);
+    meal.condition_violations = [...validation.violations];
+    let score = validation.isValid ? 10 : Math.max(0, 10 - validation.violations.length);
+
+    if (conditions.cholesterol_max_mg != null && totals.total_cholesterol != null) {
+      const cap = Number(conditions.cholesterol_max_mg) * mealFactor;
+      if (totals.total_cholesterol > cap) {
+        meal.condition_violations.push(
+          `Meal cholesterol (${totals.total_cholesterol}mg) exceeds per-meal target (${Math.round(cap)}mg)`
+        );
+        score -= Math.min(8, (totals.total_cholesterol - cap) / 25);
+      }
+    }
+    if (conditions.potassium_min_mg != null && totals.total_potassium != null) {
+      score += Math.min(4, totals.total_potassium / 400);
+    }
+    if (conditions.fiber_min_g != null) {
+      score += Math.min(3, totals.total_fiber / 6);
+    }
+    if (conditions.fat_max_g != null && totals.total_fat > Number(conditions.fat_max_g) * mealFactor) {
+      score -= 3;
+    }
+    if (conditions.saturated_fat_max_g != null && totals.total_saturated_fat != null && totals.total_saturated_fat > Number(conditions.saturated_fat_max_g) * mealFactor) {
+      score -= 3;
+    }
+    if (conditions.calories_target != null) {
+      const idealMealCal = Number(conditions.calories_target) * mealFactor;
+      if (totals.total_calories < idealMealCal * 0.8) {
+        score += (totals.total_calories / Math.max(idealMealCal, 1)) * 2;
+      }
+    }
+    meal.condition_score = Math.round(score * 100) / 100;
 
     return meal;
   } catch (err) {
@@ -592,14 +643,15 @@ async function selectMealFromTemplates({
       return selectFromCandidates(candidates, userId, dayNumber, mealType, diversityTracker);
     }
 
-    // ATTEMPT 3: Safe fallback templates (still run through condition check)
+    // ATTEMPT 3: Safe fallback templates (score all and pick best — lowest cholesterol / highest K+ & fiber)
     const safeTemplates = templates.filter(t => t.is_safe_fallback === true);
+    const fallbackCandidates = [];
     for (const st of safeTemplates) {
       const fallback = await buildMealFromTemplate(st, dietStyle, userContext, conditions, false);
-      if (fallback) {
-        console.log('[mealCompositionEngine] Using safe fallback template:', fallback.name);
-        return fallback;
-      }
+      if (fallback) fallbackCandidates.push(fallback);
+    }
+    if (fallbackCandidates.length > 0) {
+      return selectFromCandidates(fallbackCandidates, userId, dayNumber, mealType, diversityTracker);
     }
 
     console.error('[mealCompositionEngine] All attempts failed');
@@ -646,6 +698,7 @@ async function insertMeal(mealData) {
   delete payload.description;          // meals table has no description column
   delete payload.total_saturated_fat;  // Runtime only (not a column on public.meals)
   delete payload.total_potassium;      // Runtime only (not a column on public.meals)
+  delete payload.total_cholesterol;    // Runtime only (not a column on public.meals)
   payload.total_calories = Math.round(Number(payload.total_calories || 0));
   if (payload.total_added_sugar === undefined) {
     payload.total_added_sugar = null;
@@ -1012,4 +1065,6 @@ module.exports = {
   seededShuffle,
   attemptMealSelection,
   selectFromCandidates,
+  portionGramsForFood,
+  calculateMealTotals,
 };

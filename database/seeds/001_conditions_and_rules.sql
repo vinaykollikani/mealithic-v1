@@ -1,26 +1,22 @@
 -- 001_conditions_and_rules.sql
--- Seeds ONLY conditions whose numeric dietary limits trace directly to published
--- clinical nutrition guidelines. All other conditions claimed in legacy README/UI
--- are intentionally NOT marked supported and remain hidden until sourced.
+-- Seeds ONLY conditions whose numeric dietary limits trace directly to current
+-- published clinical nutrition guidelines, with verbatim source passages.
+-- All other conditions from the legacy README/UI remain unsupported and hidden.
 --
--- Sources verified 2026-12-25:
---   1. Type 2 Diabetes:
---      - Fiber >= 14 g / 1,000 kcal; Sodium < 2,300 mg/day:
---        American Diabetes Association (ADA) Standards of Care / DGA 2020-2025
---        (NCBI Endotext NBK279012: https://www.ncbi.nlm.nih.gov/books/NBK279012/)
---      - Free/added sugars < 10% energy (note: foods.sugar_g is total sugar; used as
---        conservative proxy until added-sugar data is sourced):
---        WHO Healthy Diet Fact Sheet (https://www.who.int/news-room/fact-sheets/detail/healthy-diet)
---      - Note: ADA states there is no single ideal % of calories from carbohydrate for
---        all adults with T2D; therefore NO hard carb % cap is fabricated here.
---   2. Hypertension:
---      - Standard DASH sodium <= 2,300 mg/day (mild); lower-sodium DASH / AHA ideal
---        <= 1,500 mg/day (moderate/severe — enforced by ruleEngineService by severity)
---      - Total fat <= 27% kcal; Saturated fat <= 6% kcal; Potassium target >= 4,700 mg/day;
---        Fiber >= 30 g/day; Cholesterol <= 150 mg/day; Protein ~18% kcal:
---        NHLBI DASH Eating Plan (https://www.nhlbi.nih.gov/files/docs/public/heart/new_dash.pdf
---        and https://www.nhlbi.nih.gov/health/dash-eating-plan)
---        AHA Shaking the Salt Habit (https://www.heart.org/en/health-topics/high-blood-pressure/changes-you-can-make-to-manage-high-blood-pressure/shaking-the-salt-habit-to-lower-high-blood-pressure)
+-- Primary Sources (verified 2026-12-25):
+--   1. ADA Standards of Care in Diabetes—2026, Section 5: Facilitating Positive
+--      Health Behaviors and Well-being to Improve Health Outcomes.
+--      Diabetes Care 2026;49(Suppl. 1):S89–S131 | doi:10.2337/dc26-S005
+--      https://pmc.ncbi.nlm.nih.gov/articles/PMC12690188/
+--   2. 2025 AHA/ACC/Multi-specialty High Blood Pressure Guideline (Table 2 summary):
+--      https://pmc.ncbi.nlm.nih.gov/articles/PMC12617343/
+--   3. NHLBI DASH Eating Plan (2,100 kcal reference nutrients):
+--      https://www.nhlbi.nih.gov/files/docs/public/heart/new_dash.pdf
+--   4. WHO Healthy Diet Fact Sheet (updated Jan 26, 2026):
+--      https://www.who.int/news-room/fact-sheets/detail/healthy-diet
+--   5. Dietary Guidelines for Americans, 2025–2030 (replaces 2020–2025):
+--      https://www.realfood.gov/documents/DGA.pdf
+--      (Clinical review: https://pmc.ncbi.nlm.nih.gov/articles/PMC13171249/)
 
 BEGIN;
 
@@ -30,14 +26,14 @@ VALUES
     'Type 2 Diabetes',
     'Metabolic Disorders',
     'chronic',
-    'Guideline-based nutrition targets emphasizing dietary fiber (>= 14 g per 1,000 kcal), limited free sugars (< 10% kcal), and sodium (< 2,300 mg/day). Carbohydrate targets are individualized per ADA guidance.',
+    'ADA Standards of Care 2026 targets: at least 14 g fiber per 1,000 kcal, sodium < 2,300 mg/day, protein 0.8–1.5 g/kg/day (not below 0.8 g/kg), and added/free sugars < 10% kcal (WHO). Carbohydrate % is individualized (no universal ADA cap).',
     true
   ),
   (
     'Hypertension',
     'Cardiovascular',
     'chronic',
-    'DASH / AHA eating plan targets limiting sodium (<= 2,300 mg/day standard; <= 1,500 mg/day lower-sodium target for greater BP reduction), total fat (<= 27% kcal), saturated fat (<= 6% kcal), and cholesterol (<= 150 mg/day), with >= 30 g/day fiber and 4,700 mg/day potassium.',
+    '2025 AHA/ACC and DASH eating plan targets: sodium < 2,300 mg/day (ideal < 1,500 mg/day), dietary potassium 3,500–5,000 mg/day (in absence of CKD or potassium-affecting medications), total fat <= 27% kcal, saturated fat <= 6% kcal, cholesterol <= 150 mg/day, and fiber >= 30 g/day.',
     true
   )
 ON CONFLICT (name) DO UPDATE SET
@@ -63,6 +59,7 @@ INSERT INTO public.condition_rules (
   priority_tracking_nutrients,
   source_name,
   source_url,
+  source_quote,
   guideline_notes
 )
 VALUES
@@ -77,7 +74,8 @@ VALUES
     2,
     jsonb_build_object(
       'fiber_g_per_1000_kcal', jsonb_build_object('min', 14),
-      'sugar_percent_of_calories', jsonb_build_object('max', 10)
+      'protein_g_per_kg', jsonb_build_object('min', 0.8, 'max', 1.5),
+      'added_sugar_percent_of_calories', jsonb_build_object('max', 10)
     ),
     jsonb_build_object(
       'sodium_mg', jsonb_build_object('max', 2300)
@@ -90,10 +88,11 @@ VALUES
       'avoid_ssb', true
     ),
     ARRAY['avoid_sugar_sweetened_beverages'],
-    ARRAY['fiber_g', 'sugar_g', 'sodium_mg', 'carbs_g'],
-    'ADA Standards of Care / DGA 2020-2025 (NCBI NBK279012); WHO Healthy Diet Fact Sheet',
-    'https://www.ncbi.nlm.nih.gov/books/NBK279012/',
-    'ADA does not prescribe a single universal carbohydrate % for all adults with Type 2 Diabetes. Free sugar < 10% kcal is from WHO; foods.sugar_g stores total sugar as a conservative proxy.'
+    ARRAY['fiber_g', 'added_sugar_g', 'sodium_mg', 'carbs_g'],
+    'ADA Standards of Care in Diabetes—2026, Section 5 (doi:10.2337/dc26-S005); WHO Healthy Diet Fact Sheet (Jan 2026)',
+    'https://pmc.ncbi.nlm.nih.gov/articles/PMC12690188/',
+    'ADA 2026: "fiber sources of carbohydrate (at least 14 g fiber per 1,000 kcal)." | "As for the general population, people with diabetes are advised to limit their sodium consumption to <2,300 mg/day." | "typically 0.8–1.5 g/kg body weight/day or 15–20% of total calories" and "Reducing the amount of protein below the recommended daily allowance of 0.8 g/kg is not recommended." | "Studies examining the optimal amount of carbohydrate intake for people with diabetes are inconclusive." | WHO Jan 2026: "The consumption of free sugars should be limited to less than 10% of total daily energy intake."',
+    'No universal carbohydrate % cap is set per ADA 2026. Added sugar is stored separately in foods.added_sugar_g; total sugar_g is NEVER used as added sugar. If added_sugar_g is NULL, report as unknown.'
   ),
   (
     'hypertension',
@@ -110,8 +109,8 @@ VALUES
       'fiber_g_per_day', jsonb_build_object('min', 30)
     ),
     jsonb_build_object(
-      'sodium_mg', jsonb_build_object('max', 2300, 'max_ideal', 1500),
-      'potassium_mg', jsonb_build_object('min', 4700),
+      'sodium_mg', jsonb_build_object('max', 2300, 'ideal_max', 1500),
+      'potassium_mg', jsonb_build_object('min', 3500, 'max', 5000),
       'cholesterol_mg', jsonb_build_object('max', 150)
     ),
     NULL,
@@ -120,9 +119,10 @@ VALUES
     ),
     ARRAY['low_sodium'],
     ARRAY['sodium_mg', 'potassium_mg', 'saturated_fat_g', 'fiber_g'],
-    'NHLBI DASH Eating Plan; AHA Shaking the Salt Habit',
-    'https://www.nhlbi.nih.gov/files/docs/public/heart/new_dash.pdf',
-    'Standard DASH sodium cap is 2,300 mg/day (used for mild severity). Lower-sodium DASH / AHA ideal limit is 1,500 mg/day (used for moderate and severe). Potassium 4,700 mg/day is the DASH 2,100 kcal target (track only — do not force-fail if missing on a food).'
+    '2025 AHA/ACC High Blood Pressure Guideline (PMC12617343); NHLBI DASH Eating Plan (new_dash.pdf)',
+    'https://pmc.ncbi.nlm.nih.gov/articles/PMC12617343/',
+    '2025 AHA/ACC Table 2: "Optimal goal is <2300 mg/day, but aim for an ideal limit of <1,500 mg/day." | "Aim for 3500–5000 mg/day, ideally by consumption of a diet rich in potassium" | "In the absence of chronic kidney disease, moderate potassium supplementation (not potassium reduction) is recommended to lower BP among adults with Elevated BP, Stage 1 or Stage 2 hypertension (COR 1/ LOR A)." | NHLBI DASH (2,100 kcal): "Total fat 27% of calories", "Saturated fat 6% of calories", "Cholesterol 150 mg", "Fiber 30 g."',
+    'No severity split is applied to sodium: limit is < 2,300 mg/day with < 1,500 mg/day as the ideal goal for all adults with hypertension. Potassium target 3,500–5,000 mg/day is blocked for users with kidney disease or potassium-affecting medications via user_safety_screen.'
   )
 ON CONFLICT (condition_id) DO UPDATE SET
   condition_pk                = EXCLUDED.condition_pk,
@@ -140,6 +140,7 @@ ON CONFLICT (condition_id) DO UPDATE SET
   priority_tracking_nutrients = EXCLUDED.priority_tracking_nutrients,
   source_name                 = EXCLUDED.source_name,
   source_url                  = EXCLUDED.source_url,
+  source_quote                = EXCLUDED.source_quote,
   guideline_notes             = EXCLUDED.guideline_notes;
 
 COMMIT;

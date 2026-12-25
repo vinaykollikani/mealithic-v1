@@ -25,6 +25,7 @@ $$;
 
 -- Enable RLS on ALL tables
 ALTER TABLE public.user_profiles              ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.user_safety_screen         ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.conditions                 ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_conditions            ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.temporary_conditions       ENABLE ROW LEVEL SECURITY;
@@ -54,6 +55,10 @@ CREATE POLICY user_profiles_insert_own ON public.user_profiles
   FOR INSERT WITH CHECK (id = auth.uid() AND is_admin = false);
 CREATE POLICY user_profiles_update_own ON public.user_profiles
   FOR UPDATE USING (id = auth.uid()) WITH CHECK (id = auth.uid());
+
+-- ── user_safety_screen ──────────────────────────────────────────────────────
+CREATE POLICY user_safety_screen_own ON public.user_safety_screen
+  FOR ALL USING (user_id = auth.uid()) WITH CHECK (user_id = auth.uid());
 
 -- ── conditions (supported only for non-admins; full view/write for admins) ─
 CREATE POLICY conditions_select_supported ON public.conditions

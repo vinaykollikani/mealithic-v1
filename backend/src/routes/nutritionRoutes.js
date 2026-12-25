@@ -1,9 +1,20 @@
-// backend/src/routes/nutritionRoutes.js
-const express     = require('express');
-const router      = express.Router();
+'use strict';
+
+const express = require('express');
+const router = express.Router();
 const { protect } = require('../middleware/authMiddleware');
 const { supabase } = require('../config/supabase');
-const { buildConstraints } = require('../services/ruleEngineService');
+const {
+  ACTIVITY_MULTIPLIERS,
+  CALORIE_FLOOR_SOURCE,
+  buildConstraints,
+  calculateBMR,
+  calculateTDEE,
+  enforceCalorieFloor,
+  goalCalorieMultiplier,
+  normaliseActivity,
+  normaliseGoal,
+} = require('../services/ruleEngineService');
 
 router.get('/explanation', protect, async (req, res) => {
   try {
@@ -11,132 +22,111 @@ router.get('/explanation', protect, async (req, res) => {
       .from('user_profiles')
       .select('*')
       .eq('id', req.user.id)
-      .single();
+      .maybeSingle();
 
-    if (profileError || !profile) {
-      return res.status(404).json({ error: 'User profile not found' });
+    if (profileError) return res.status(500).json({ success: false, error: profileError.message });
+    if (!profile) {
+      return res.status(404).json({ success: false, error: 'User profile not found' });
     }
 
-    const { data: userConditions } = await supabase
-      .from('user_conditions')
-      .select('*, conditions(name, category)')
-      .eq('user_id', req.user.id);
-
-    const now = new Date().toISOString();
-    const { data: activeTempConditions } = await supabase
-      .from('user_temporary_conditions')
-      .select('*, conditions(name, temporary_conditions(rules_json))')
-      .eq('user_id', req.user.id)
-      .gt('expires_at', now);
+    const [{ data: userConditions }, { data: activeTempConditions }] = await Promise.all([
+      supabase
+        .from('user_conditions')
+        .select('severity, conditions(name, category, is_supported)')
+        .eq('user_id', req.user.id),
+      supabase
+        .from('user_temporary_conditions')
+        .select('expires_at, conditions(name, is_supported)')
+        .eq('user_id', req.user.id)
+        .eq('is_active', true)
+        .gt('expires_at', new Date().toISOString()),
+    ]);
 
     const constraints = await buildConstraints(req.user.id);
-
-    // FIX M-02: Use Mifflin-St Jeor (same as ruleEngineService)
-    const bmr = profile.bmr || calculateBMR_MifflinStJeor(
-      profile.weight_kg, profile.height_cm, profile.age, profile.gender
+    const bmr = calculateBMR(profile);
+    const actKey = normaliseActivity(profile.activity_level);
+    const mult = ACTIVITY_MULTIPLIERS[actKey] || 1.55;
+    const tdee = calculateTDEE(bmr, actKey);
+    const goal = normaliseGoal(profile.goal);
+    const goalPct = goalCalorieMultiplier(goal);
+    const rawTarget = Math.round(tdee * (1 + goalPct));
+    const floored = enforceCalorieFloor(
+      profile.calorie_target != null ? profile.calorie_target : rawTarget,
+      profile.gender
     );
 
-    const activityMultipliers = {
-      sedentary: 1.2, light: 1.375, moderate: 1.55, active: 1.725, 'very active': 1.9,
-    };
-
-    const tdee = bmr * (activityMultipliers[profile.activity_level] || 1.55);
-    let baseCalories = Math.round(tdee);
-    let adjustedCalories = baseCalories;
     const adjustments = [];
-
-    if (profile.goal === 'weight_loss') {
-      // FIX M-02: Use 25% (matching ruleEngineService * 0.75)
-      const deficit = Math.round(baseCalories * 0.25);
-      adjustedCalories -= deficit;
+    if (goal === 'weight_loss') {
+      const impact = Math.round(tdee * goalPct);
       adjustments.push({
-        name: 'Weight Loss Goal (25% deficit)',
-        impact: -deficit,
-        explanation: 'To lose ~0.5–1 kg per week, we reduced your TDEE by 25%',
+        name: 'Weight Loss Goal (15% deficit)',
+        impact,
+        explanation: 'Reduces estimated TDEE by 15%, clamped to the sex-specific safe minimum floor.',
       });
-    } else if (profile.goal === 'muscle_gain') {
-      // FIX M-02: Use 10% (matching ruleEngineService * 1.10)
-      const surplus = Math.round(baseCalories * 0.10);
-      adjustedCalories += surplus;
+    } else if (goal === 'muscle_gain') {
+      const impact = Math.round(tdee * goalPct);
       adjustments.push({
         name: 'Muscle Gain Goal (10% surplus)',
-        impact: +surplus,
-        explanation: 'To support muscle growth, we added a 10% caloric surplus',
+        impact,
+        explanation: 'Adds a 10% energy surplus above estimated TDEE.',
+      });
+    }
+    if (floored.wasClamped) {
+      adjustments.push({
+        name: 'Safe Minimum Calorie Floor Applied',
+        impact: floored.calories - rawTarget,
+        explanation: `Target raised to ${floored.floor} kcal/day minimum (${CALORIE_FLOOR_SOURCE.source_name}).`,
       });
     }
 
-    if (activeTempConditions && activeTempConditions.length > 0) {
-      activeTempConditions.forEach((tempCond) => {
-        adjustments.push({
-          name: `Active Recovery: ${tempCond.conditions?.name}`,
-          impact: 0,
-          explanation: 'Dietary rules have been temporarily adjusted for this condition',
-        });
-      });
-    }
+    const supportedConditions = (userConditions || []).filter(uc => uc.conditions?.is_supported === true);
+    const supportedTemp = (activeTempConditions || []).filter(tc => tc.conditions?.is_supported === true);
 
-    const macroBreakdown = {
-      protein: {
-        percentage: 30,
-        grams: Math.round((adjustedCalories * 0.3) / 4),
-        calories: Math.round(adjustedCalories * 0.3),
-        explanation: 'High-quality proteins for muscle maintenance and satiety',
+    return res.json({
+      success: true,
+      data: {
+        base_calculation: {
+          bmr,
+          bmr_formula: 'Mifflin-St Jeor',
+          activity_level: actKey,
+          activity_multiplier: mult,
+          tdee,
+          explanation: `BMR is ${bmr} kcal/day. At ${actKey} activity (×${mult}), estimated TDEE is ${tdee} kcal/day.`,
+        },
+        adjustments,
+        final_calorie_target: constraints.calories_target,
+        calorie_floor: floored.floor,
+        calorie_floor_source: CALORIE_FLOOR_SOURCE,
+        active_conditions: supportedConditions.map(uc => ({
+          name: uc.conditions?.name,
+          category: uc.conditions?.category,
+          severity: uc.severity,
+        })),
+        active_temporary_conditions: supportedTemp.map(tc => ({
+          name: tc.conditions?.name,
+          expires_at: tc.expires_at,
+        })),
+        dietary_constraints: {
+          sodium_max_mg: constraints.sodium_max_mg ?? null,
+          sodium_ideal_max_mg: constraints.sodium_ideal_max_mg ?? null,
+          potassium_min_mg: constraints.potassium_min_mg ?? null,
+          potassium_max_mg: constraints.potassium_max_mg ?? null,
+          fiber_min_g: constraints.fiber_min_g ?? null,
+          fat_max_g: constraints.fat_max_g ?? null,
+          saturated_fat_max_g: constraints.saturated_fat_max_g ?? null,
+          cholesterol_max_mg: constraints.cholesterol_max_mg ?? null,
+          protein_min_g: constraints.protein_min_g ?? null,
+          protein_max_g: constraints.protein_max_g ?? null,
+          added_sugar_max_g: constraints.added_sugar_max_g ?? null,
+          conflicts: constraints.conflicts || [],
+        },
+        sources: constraints.applied_sources || [],
       },
-      carbohydrates: {
-        percentage: 40,
-        grams: Math.round((adjustedCalories * 0.4) / 4),
-        calories: Math.round(adjustedCalories * 0.4),
-        explanation: 'Complex carbs for sustained energy and fiber',
-      },
-      fat: {
-        percentage: 30,
-        grams: Math.round((adjustedCalories * 0.3) / 9),
-        calories: Math.round(adjustedCalories * 0.3),
-        explanation: 'Healthy fats for hormone balance and nutrient absorption',
-      },
-    };
-
-    const explanation = {
-      base_calculation: {
-        bmr,
-        bmr_formula: 'Mifflin-St Jeor (age, weight, height, gender)',
-        activity_level: profile.activity_level,
-        activity_multiplier: activityMultipliers[profile.activity_level] || 1.55,
-        tdee: baseCalories,
-        explanation: `Your BMR is ${bmr} kcal/day. With a ${profile.activity_level} activity level, your TDEE is ${baseCalories} kcal/day.`,
-      },
-      adjustments,
-      final_calorie_target: adjustedCalories,
-      macro_distribution: macroBreakdown,
-      active_conditions: (userConditions || []).map(uc => ({
-        name:     uc.conditions?.name,
-        category: uc.conditions?.category,
-        severity: uc.severity,
-      })),
-      active_temporary_conditions: (activeTempConditions || []).map(atc => ({
-        name: atc.conditions?.name,
-      })),
-      dietary_constraints: {
-        max_sodium_mg:  constraints?.sodium_max_mg  || 'No limit',
-        max_sugar_g:    constraints?.sugar_max_g    || 'No specific limit',
-        max_carbs_g:    constraints?.carbs_max_g    || 'No specific limit',
-        max_fat_g:      constraints?.fat_max_g      || 'No specific limit',
-        min_protein_g:  constraints?.protein_min_g  || 'No specific minimum',
-        min_fiber_g:    constraints?.fiber_min_g    || 'No specific minimum',
-      },
-    };
-
-    res.json(explanation);
+    });
   } catch (err) {
-    console.error('Nutrition explanation error:', err);
-    res.status(500).json({ error: err.message });
+    console.error('[nutritionRoutes] error:', err.message);
+    return res.status(500).json({ success: false, error: err.message });
   }
 });
-
-// FIX M-02: Mifflin-St Jeor (matches ruleEngineService.js)
-function calculateBMR_MifflinStJeor(weight, height, age, gender) {
-  const base = (10 * weight) + (6.25 * height) - (5 * age);
-  return Math.round((gender || '').toLowerCase() === 'male' ? base + 5 : base - 161);
-}
 
 module.exports = router;

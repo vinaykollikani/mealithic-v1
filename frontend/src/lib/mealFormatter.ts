@@ -167,15 +167,6 @@ const CUISINE_NAMES: Record<string, string> = {
   fusion: "Fusion",
 };
 
-const MEAL_TYPE_EMOJIS: Record<string, string> = {
-  breakfast: "🌅",
-  mid_morning_snack: "☕",
-  lunch: "🍽️",
-  evening_snack: "🍽️",
-  dinner: "🌙",
-  post_dinner_snack: "🌙",
-};
-
 const MEAL_TYPE_DESCRIPTORS: Record<string, string> = {
   breakfast: "Morning",
   mid_morning_snack: "Mid-Morning",
@@ -531,13 +522,38 @@ function titleCase(str: string): string {
 
 // ─── Main formatter function ──────────────────────────────────────────────────
 
+interface RawMealInput {
+  meal_name?: string;
+  meal_type?: string;
+  cuisine?: string;
+  explanation?: string;
+  description?: string;
+  items?: Array<string | { food_name?: string; name?: string }> | string;
+  total_nutrition?: {
+    calories?: number;
+    protein_g?: number;
+    carbs_g?: number;
+    fat_g?: number;
+    fiber_g?: number;
+  };
+  total_calories?: number;
+  total_protein?: number;
+  protein_g?: number;
+  total_carbs?: number;
+  carbs_g?: number;
+  total_fat?: number;
+  fat_g?: number;
+  total_fiber?: number;
+  fiber_g?: number;
+}
+
 export function formatMeal(
-  rawMeal: any,
+  rawMeal: RawMealInput,
   conditions?: string[]
 ): FormattedMeal {
   // Extract data with fallbacks
   const items = Array.isArray(rawMeal.items)
-    ? rawMeal.items.map((i: any) =>
+    ? rawMeal.items.map((i) =>
         typeof i === "string" ? i : i.food_name || i.name || ""
       )
     : typeof rawMeal.items === "string"
@@ -586,7 +602,7 @@ export function formatMeal(
 // ─── Batch format meals ────────────────────────────────────────────────────────
 
 export function formatMeals(
-  rawMeals: any[],
+  rawMeals: RawMealInput[],
   conditions?: string[]
 ): FormattedMeal[] {
   return rawMeals.map((meal) => formatMeal(meal, conditions));

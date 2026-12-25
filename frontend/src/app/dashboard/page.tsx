@@ -3,7 +3,7 @@
 // frontend/src/app/dashboard/page.tsx — UI REDESIGN (logic unchanged)
 // Wellness theme: bg-gray-50 page, white cards, sage-green accents.
 
-import React, { useState, useEffect } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Sparkles, Zap, ChefHat, AlertCircle,
@@ -14,12 +14,10 @@ import {
 import Sidebar from "@/components/Sidebar";
 import AuthGuard from "@/components/AuthGuard";
 import EmptyState from "@/components/EmptyState";
-import { DebugPanel } from "@/components/DebugPanel";
 import { MealCardPremium } from "@/components/MealCardPremium";
 import RecipeModal from "@/components/RecipeModal";
 import { useMealPlan } from "@/hooks/useMealPlan";
 import { useUser } from "@/context/UserContext";
-import { useDebugMealContext } from "@/hooks/useDebugMealContext";
 import { formatMeal } from "@/lib/mealFormatter";
 import { logMeal } from "@/services/api";
 import { useRouter } from "next/navigation";
@@ -299,17 +297,8 @@ function TransparencySection({ explanation }: { explanation: NutritionExplanatio
 
 // ─── MAIN DASHBOARD ───────────────────────────────────────────────────────────
 export default function DashboardPage() {
-  const [todayMeals, setTodayMeals]   = useState<V2Meal[]>([]);
-  const [macros, setMacros]           = useState<MacroState>({ calories: 0, protein: 0, carbs: 0, fat: 0, target: 2000 });
-  const [macroCaps, setMacroCaps]     = useState({ protein: 150, carbs: 250, fat: 65 });
-  const [conditions, setConditions]   = useState<{ id?: number; name: string; severity: string }[]>([]);
-  const [condExpls, setCondExpls]     = useState<ConditionExplanation[]>([]);
-  const [appliedRules, setAppliedRules] = useState<AppliedRule[]>([]);
-  const [alerts, setAlerts]           = useState<PlanAlert[]>([]);
-  const [explanation, setExplanation] = useState<NutritionExplanation | null>(null);
-  const [userName, setUserName]       = useState("");
-  const [showDebugPanel, setShowDebugPanel] = useState(false);
-  
+  const [logError, setLogError]       = useState<string | null>(null);
+
   // Recipe Modal State
   const [isRecipeOpen, setIsRecipeOpen] = useState(false);
   const [selectedMealId, setSelectedMealId] = useState<number | null>(null);
@@ -317,27 +306,27 @@ export default function DashboardPage() {
 
   const { profile } = useUser();
   const { weeklyPlan, loggedMeals, loadingPlan, planError, hasMealPlan, isGenerating, generationError, generatePlan, refreshPlan } = useMealPlan();
-  const { context: debugContext, loading: debugLoading, error: debugError, refresh: debugRefresh } = useDebugMealContext();
   const router = useRouter();
   const [loggingMealId, setLoggingMealId] = useState<number | null>(null);
 
-  // ── All state logic unchanged ─────────────────────────────────────────────
-  useEffect(() => {
-    setUserName(profile?.full_name?.split(' ')[0] || '');
-    const target = Number(weeklyPlan?.calorie_target ?? profile?.calorie_target ?? 2000);
-    setMacroCaps({
-      protein: Math.round((target * 0.30) / 4),
-      carbs:   Math.round((target * 0.40) / 4),
-      fat:     Math.round((target * 0.30) / 9),
-    });
-    const profileConditions = Array.isArray(profile?.conditions)
-      ? profile.conditions as Array<{ id?: number; name: string; severity: string }>
-      : [];
-    setConditions(profileConditions);
+  const userName = profile?.full_name?.split(' ')[0] || '';
+  const target = Number(weeklyPlan?.calorie_target ?? profile?.calorie_target ?? 2000);
+  const macroCaps = useMemo(() => ({
+    protein: Math.round((target * 0.30) / 4),
+    carbs:   Math.round((target * 0.40) / 4),
+    fat:     Math.round((target * 0.30) / 9),
+  }), [target]);
 
+  const conditions = useMemo(() => (
+    Array.isArray(profile?.conditions)
+      ? profile.conditions as Array<{ id?: number; name: string; severity: string }>
+      : []
+  ), [profile]);
+
+  const todayMeals = useMemo<V2Meal[]>(() => {
     const todayDayNum = getTodayDayNumber();
     const todayItems  = (weeklyPlan?.meal_plan_items ?? []).filter(item => item.day_number === todayDayNum);
-    const meals: V2Meal[] = todayItems
+    return todayItems
       .sort((a, b) => (MEAL_ORDER[a.meal_type] ?? 99) - (MEAL_ORDER[b.meal_type] ?? 99))
       .map(item => {
         const m = item.meals || {};
@@ -360,46 +349,80 @@ export default function DashboardPage() {
           },
         } as V2Meal;
       });
-    setTodayMeals(meals);
+  }, [weeklyPlan]);
 
+  const macros = useMemo<MacroState>(() => {
     const t = loggedMeals?.totals ?? {};
-    setMacros({ calories: Number(t.calories || 0), protein: Number(t.protein || 0), carbs: Number(t.carbs || 0), fat: Number(t.fat || 0), target });
+    return { calories: Number(t.calories || 0), protein: Number(t.protein || 0), carbs: Number(t.carbs || 0), fat: Number(t.fat || 0), target };
+  }, [loggedMeals, target]);
 
-    // Extract applied rules and transparency data
+  const { appliedRules, explanation } = useMemo(() => {
+    const rules: AppliedRule[] = [];
+    let expl: NutritionExplanation | null = null;
     if (weeklyPlan?.constraints_used) {
       const c = weeklyPlan.constraints_used;
-      const rules: AppliedRule[] = [];
-      
-      if (c.calories_target) rules.push({ rule: "Daily Energy Target", description: `Strictly calibrated to ${c.calories_target} kcal per day.` });
-      if (c.protein_min) rules.push({ rule: "Protein Optimization", description: `Minimum ${c.protein_min}g to support muscle health.` });
-      if (c.fat_max) rules.push({ rule: "Saturated Fat Cap", description: `Restricted to <${c.fat_max}g for heart health safety.` });
-      if (c.sodium_max) rules.push({ rule: "Sodium Restriction", description: `Limited to ${c.sodium_max}mg to maintain healthy blood pressure.` });
-      
-      setAppliedRules(rules);
-      
-      // Build a mock explanation for the transparency section if not present
-      if (!explanation) {
-        setExplanation({
+      if (c.calories_target) rules.push({ rule: "Daily Energy Target", description: `Calibrated to ${c.calories_target} kcal per day.` });
+      if (c.protein_min_g ?? c.protein_min) rules.push({ rule: "Protein Minimum", description: `Minimum ${c.protein_min_g ?? c.protein_min}g/day.` });
+      if (c.fiber_min_g) rules.push({ rule: "Fiber Minimum", description: `At least ${c.fiber_min_g}g/day.` });
+      if (c.sodium_max_mg ?? c.sodium_max) rules.push({ rule: "Sodium Limit", description: `Maximum ${c.sodium_max_mg ?? c.sodium_max}mg/day (ideal < 1,500mg/day).` });
+      if (c.added_sugar_max_g) rules.push({ rule: "Added Sugar Target (Unverifiable)", description: `Target < ${c.added_sugar_max_g}g/day (<10% kcal, WHO). Not verifiable: added sugar is unknown for seeded USDA SR Legacy foods.` });
+      if (c.potassium_min_mg && c.potassium_max_mg) rules.push({ rule: "Potassium Target", description: `${c.potassium_min_mg}–${c.potassium_max_mg}mg/day from food (2025 AHA/ACC).` });
+
+      if (profile?.bmr && c.calories_target) {
+        const activityMultMap: Record<string, number> = { sedentary: 1.2, light: 1.375, moderate: 1.55, active: 1.725, very_active: 1.725, extra_active: 1.9 };
+        const actKey = String(profile.activity_level || 'sedentary').toLowerCase();
+        const mult = activityMultMap[actKey] ?? 1.2;
+        const tdee = Math.round(Number(profile.bmr) * mult);
+        const protG = Math.round(Number(c.protein_min_g ?? Math.round((c.calories_target * 0.20) / 4)));
+        const fatG = Math.round(Number(c.fat_max_g ?? Math.round((c.calories_target * 0.27) / 9)));
+        const carbG = Math.max(0, Math.round((c.calories_target - protG * 4 - fatG * 9) / 4));
+        expl = {
           base_calculation: {
-            bmr: c.calories_target * 0.7,
-            tdee: c.calories_target,
-            activity_multiplier: 1.2,
-            activity_level: profile?.activity_level || 'Moderate'
+            bmr: Number(profile.bmr),
+            tdee,
+            activity_multiplier: mult,
+            activity_level: profile.activity_level || 'sedentary',
           },
-          final_calorie_target: c.calories_target,
+          final_calorie_target: Number(c.calories_target),
           macro_distribution: {
-            protein: { grams: c.protein_min || 100, percentage: 25 },
-            carbohydrates: { grams: Math.round(c.calories_target * 0.45 / 4), percentage: 45 },
-            fat: { grams: c.fat_max || 60, percentage: 30 }
+            protein: { grams: protG, percentage: Math.round((protG * 4 / c.calories_target) * 100) },
+            carbohydrates: { grams: carbG, percentage: Math.round((carbG * 4 / c.calories_target) * 100) },
+            fat: { grams: fatG, percentage: Math.round((fatG * 9 / c.calories_target) * 100) },
           },
-          active_conditions: profileConditions.map(c => ({ name: c.name, category: 'Medical', severity: c.severity })),
-          dietary_constraints: {}
-        });
+          active_conditions: conditions.map(cond => ({ name: cond.name, category: 'Verified guideline', severity: cond.severity })),
+          dietary_constraints: {},
+        };
       }
     }
-  }, [weeklyPlan, loggedMeals, profile]);
+    return { appliedRules: rules, explanation: expl };
+  }, [weeklyPlan, profile, conditions]);
 
-  const loggedMealIds = new Set((loggedMeals?.logs || []).map((item: any) => item.meal_id as number));
+  const planWarnings = useMemo<PlanAlert[]>(() => {
+    const out: PlanAlert[] = [];
+    if (weeklyPlan?.plan_status === 'needs_attention') {
+      const count = Array.isArray(weeklyPlan?.unmet_days) ? weeklyPlan.unmet_days.length : 0;
+      out.push({
+        message: `Not a normal complete plan: ${count || 'some'} day(s) could not meet all nutrition targets within your limits. Review the Meal Plan tab for exact unmet targets and reasons.`,
+        type: 'error',
+      });
+    }
+    const addedNotice = weeklyPlan?.added_sugar_notice;
+    if (typeof addedNotice === 'string' && addedNotice) {
+      out.push({ message: addedNotice, type: 'warning' });
+    }
+    const dw = weeklyPlan?.daily_warnings;
+    if (Array.isArray(dw)) {
+      for (const msg of dw.slice(0, 8)) {
+        out.push({ message: String(msg), type: 'warning' });
+      }
+      if (dw.length > 8) {
+        out.push({ message: `...and ${dw.length - 8} more daily target warnings. See Meal Plan for full details.`, type: 'warning' });
+      }
+    }
+    return out;
+  }, [weeklyPlan]);
+
+  const loggedMealIds = new Set((loggedMeals?.logs || []).map((item: { meal_id?: number }) => item.meal_id as number));
 
   const handleLogMeal = async (meal: V2Meal) => {
     const mealId = meal.meal_id;
@@ -407,10 +430,13 @@ export default function DashboardPage() {
       return;
     }
 
+    setLogError(null);
     setLoggingMealId(mealId);
     try {
       await logMeal(mealId);
       await refreshPlan();
+    } catch (err: unknown) {
+      setLogError(err instanceof Error ? err.message : "Failed to log meal.");
     } finally {
       setLoggingMealId(null);
     }
@@ -437,7 +463,7 @@ export default function DashboardPage() {
       <div className="min-h-screen bg-gray-50 flex font-sans">
         <Sidebar activePage="dashboard" />
 
-        <main className="flex-1 md:ml-55 p-4 sm:p-6 lg:p-10">
+        <main className="flex-1 min-w-0 md:ml-55 pt-18 p-4 sm:p-6 lg:p-10 md:pt-6">
           <div className="max-w-xl mx-auto space-y-5">
 
             {/* ── Greeting ────────────────────────────────────────────────── */}
@@ -445,9 +471,9 @@ export default function DashboardPage() {
               <div className="flex items-start justify-between">
                 <div>
                   <h1 className="text-xl font-bold text-gray-800 tracking-tight">
-                    {userName ? `Good day, ${userName} 👋` : "Good day 👋"}
+                    {userName ? `Good day, ${userName}` : "Good day"}
                   </h1>
-                  <p className="text-xs text-gray-400 mt-0.5">{today}</p>
+                  <p className="text-xs text-gray-500 mt-0.5">{today} · Demo, not medical advice.</p>
                 </div>
                 {/* Regenerate button in header */}
                 {!loadingPlan && (
@@ -472,10 +498,15 @@ export default function DashboardPage() {
             </header>
 
             {/* ── Alerts ──────────────────────────────────────────────────── */}
-            {!loadingPlan && <AlertsSection alerts={alerts} />}
+            {!loadingPlan && <AlertsSection alerts={planWarnings} />}
             {generationError && (
               <p className="bg-red-50 border border-red-200 text-red-600 text-sm rounded-xl px-4 py-3">
                 {generationError}
+              </p>
+            )}
+            {logError && (
+              <p className="bg-red-50 border border-red-200 text-red-600 text-sm rounded-xl px-4 py-3">
+                {logError}
               </p>
             )}
 
@@ -595,17 +626,6 @@ export default function DashboardPage() {
               mealId={selectedMealId}
               mealName={selectedMealName}
             />
-
-            {/* ── Debug panel ────────────────────────────────────────────────── */}
-            <div className="flex justify-center pt-2">
-              <button onClick={() => setShowDebugPanel(!showDebugPanel)}
-                className="text-xs text-gray-400 hover:text-gray-600 underline">
-                {showDebugPanel ? '▼ Hide Debug Panel' : '▶ Show Debug Panel'}
-              </button>
-            </div>
-            {showDebugPanel && (
-              <DebugPanel context={debugContext} loading={debugLoading} error={debugError} onRefresh={debugRefresh} />
-            )}
 
           </div>
         </main>

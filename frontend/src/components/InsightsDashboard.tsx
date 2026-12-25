@@ -50,7 +50,7 @@ export function InsightsDashboard({ insights }: Props) {
         <div className="space-y-2">
           {alerts.map((alert, i) => (
             <div key={i} className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-900 text-sm">
-              ⚠️ {alert}
+              <span className="font-semibold">Notice:</span> {alert}
             </div>
           ))}
         </div>

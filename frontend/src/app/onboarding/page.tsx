@@ -1,525 +1,722 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import AuthGuard from '@/components/AuthGuard';
+import { useUser } from '@/context/UserContext';
 import {
   submitOnboardingProfile as saveProfile,
   submitOnboardingPreferences as savePreferences,
   submitOnboardingConditions as saveConditions,
+  saveSafetyScreen,
+  getSupportedConditions,
   completeOnboarding as completeOnboard,
   generateMealPlanFromOnboarding as generateMealPlan,
+  SupportedCondition,
+  SafetyScreenRecord,
 } from '@/services/api';
-import Link from "next/link";
-import Image from "next/image";
-import Logo from "../../../public/MealilthicLogoWhite.svg";
+
 const TOTAL_STEPS = 7;
 
-// Condition names match exactly with seed_conditions.sql
-const CONDITION_MAP = {
-  'Metabolic Disorders': ['Type 2 Diabetes', 'Prediabetes', 'Metabolic Syndrome', 'High Uric Acid (Gout)', 'Obesity'],
-  'Cardiovascular': ['Hypertension', 'High Cholesterol', 'Heart Disease', 'Stroke Risk'],
-  'Digestive Health': ['IBS', 'GERD', 'Celiac Disease', 'Lactose Intolerance'],
-  'Kidney & Liver': ['Chronic Kidney Disease', 'Fatty Liver', 'Kidney Stones'],
-  'Hormonal Health': ['PCOS', 'Hypothyroidism', 'Hyperthyroidism', 'Hormonal Imbalance'],
-  'Nutrient Deficiencies': ['Iron Deficiency', 'Vitamin D Deficiency', 'Calcium Deficiency', 'Vitamin B12 Deficiency'],
-};
-
-const STEPS_META = [
-  { title: 'Define Your Identity', pct: 14, panelTitle: 'Establishing Your Baseline', panelDesc: 'Your identity anchors the entire nutritional model. Every recommendation traces back to who you are.', img: 'https://images.unsplash.com/photo-1490645935967-10de6ba17061?w=600&q=80', note: 'Your name and demographic data are used exclusively to personalise your BMR calculation and clinical recommendations.' },
-  { title: 'Physiological Profile', pct: 28, panelTitle: 'Defining Your Metabolism', panelDesc: 'Precise biometric data lets us compute your basal metabolic rate and apply condition-appropriate caloric targets.', img: 'https://images.unsplash.com/photo-1559757148-5c350d0d3c56?w=600&q=80', note: 'Height and weight are processed through the Mifflin-St Jeor equation to derive your personalised daily energy expenditure.' },
-  { title: 'Set Your Objective', pct: 42, panelTitle: 'Calibrating Your Trajectory', panelDesc: 'Your primary health goal determines the caloric strategy — deficit, surplus, or maintenance — applied to your plan.', img: 'https://images.unsplash.com/photo-1506126613408-eca07ce68773?w=600&q=80', note: 'Goal selection adjusts your TDEE by ±10–25%. Medical conditions may further constrain these targets for clinical safety.' },
-  { title: 'Clinical Conditions', pct: 57, panelTitle: 'Mapping Your Clinical Profile', panelDesc: 'Each condition you select activates a dedicated rule engine that enforces safe dietary boundaries for your safety.', img: 'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?w=600&q=80', note: 'Condition rules are sourced from clinical nutrition guidelines. Multiple conditions merge using strictest-constraint logic.' },
-  { title: 'Lifestyle & Activity', pct: 71, panelTitle: 'Clinical Precision', panelDesc: 'Adjusting your nutritional plan based on your metabolic output and daily constraints.', img: 'https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?w=600&q=80', note: 'By providing this information, Mealithic algorithms calibrate your caloric window to prevent muscle atrophy and maintain blood glucose stability.' },
-  { title: 'Nutritional Preferences', pct: 85, panelTitle: 'Personalising Your Palate', panelDesc: 'Diet style and cuisine preferences shape which foods are selected from our clinical database for your daily meals.', img: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=600&q=80', note: 'Allergy data is used as a hard exclusion filter. Allergen cross-contamination warnings are applied at the food level.' },
-  { title: 'Confirm & Generate', pct: 100, panelTitle: 'Profile Synthesis Complete', panelDesc: 'Review your complete clinical profile before we synthesise it into your personalised 7-day nutritional blueprint.', img: 'https://images.unsplash.com/photo-1498837167922-ddd27525d352?w=600&q=80', note: 'Plan generation runs your profile through the rule engine, ML scoring model, and Gemini AI recipe generator. This takes approximately 30 seconds.' },
+const SAFETY_QUESTIONS: Array<{
+  key: keyof Pick<
+    SafetyScreenRecord,
+    | 'has_kidney_disease'
+    | 'takes_potassium_affecting_meds'
+    | 'is_pregnant'
+    | 'is_under_18'
+    | 'takes_glucose_lowering_meds'
+    | 'has_food_allergies_or_celiac'
+  >;
+  label: string;
+  detail: string;
+}> = [
+  {
+    key: 'has_kidney_disease',
+    label: 'Kidney disease (chronic kidney disease or impaired kidney function)',
+    detail: 'Potassium, sodium, and protein targets must be supervised by a clinician.',
+  },
+  {
+    key: 'takes_potassium_affecting_meds',
+    label: 'Medications that affect potassium (e.g., ACE inhibitors, ARBs, potassium-sparing diuretics)',
+    detail: 'Higher dietary potassium recommendations (3,500–5,000 mg/day) require clinician review.',
+  },
+  {
+    key: 'is_pregnant',
+    label: 'Pregnancy (or breastfeeding)',
+    detail: 'Calorie deficits and automated targets are not appropriate during pregnancy.',
+  },
+  {
+    key: 'is_under_18',
+    label: 'Age under 18',
+    detail: 'Adult BMR and calorie floors do not apply to minors.',
+  },
+  {
+    key: 'takes_glucose_lowering_meds',
+    label: 'Insulin or glucose-lowering medications (e.g., sulfonylureas, insulin)',
+    detail: 'Meal changes can cause hypoglycemia without clinician dose adjustment.',
+  },
+  {
+    key: 'has_food_allergies_or_celiac',
+    label: 'Food allergies including celiac disease',
+    detail: 'Automated meal generation cannot guarantee allergen-free or cross-contamination-safe meals.',
+  },
 ];
 
 interface OnboardingState {
   fullName: string;
   age: string;
-  gender: string;
+  gender: 'male' | 'female' | 'other';
   height: string;
   weight: string;
-  goal: string;
+  goal: 'weight_loss' | 'maintain' | 'muscle_gain' | '';
   selectedConditions: string[];
-  severities: Record<string, string>;
-  activityLevel: string;
-  dietStyle: string;
+  severities: Record<string, 'mild' | 'moderate' | 'severe'>;
+  activityLevel: 'sedentary' | 'light' | 'moderate' | 'active';
+  dietStyle: 'veg' | 'vegan' | 'non-veg';
   cuisine: string;
   mealFrequency: number;
   allergies: string[];
-  _activeCat: keyof typeof CONDITION_MAP;
+  safety: Omit<SafetyScreenRecord, 'user_id' | 'notes' | 'screened_at'>;
 }
 
 export default function MealithicOnboarding() {
   const router = useRouter();
+  const { refetchProfile } = useUser();
   const [step, setStep] = useState(1);
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [error, setError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [blockedBySafety, setBlockedBySafety] = useState(false);
+
+  const [supportedConditions, setSupportedConditions] = useState<SupportedCondition[]>([]);
+  const [loadingConditions, setLoadingConditions] = useState(true);
+  const [conditionsError, setConditionsError] = useState<string | null>(null);
 
   const [state, setState] = useState<OnboardingState>({
-    fullName: '', age: '', gender: 'Male',
-    height: '', weight: '', goal: '',
-    selectedConditions: [], severities: {},
-    activityLevel: 'Moderate', dietStyle: 'No restriction',
-    cuisine: 'Indian', mealFrequency: 3, allergies: [],
-    _activeCat: 'Metabolic Disorders'
+    fullName: '',
+    age: '',
+    gender: 'male',
+    height: '',
+    weight: '',
+    goal: '',
+    selectedConditions: [],
+    severities: {},
+    activityLevel: 'moderate',
+    dietStyle: 'veg',
+    cuisine: 'indian',
+    mealFrequency: 3,
+    allergies: [],
+    safety: {
+      has_kidney_disease: false,
+      takes_potassium_affecting_meds: false,
+      is_pregnant: false,
+      is_under_18: false,
+      takes_glucose_lowering_meds: false,
+      has_food_allergies_or_celiac: false,
+    },
   });
 
+  useEffect(() => {
+    let active = true;
+    getSupportedConditions()
+      .then((list) => {
+        if (active) setSupportedConditions(list);
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setConditionsError(err instanceof Error ? err.message : 'Failed to load supported conditions.');
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingConditions(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const updateState = <K extends keyof OnboardingState>(key: K, value: OnboardingState[K]) =>
-    setState(prev => ({ ...prev, [key]: value }));
+    setState((prev) => ({ ...prev, [key]: value }));
 
-  const toggleCond = (c: string) => {
-    setState(prev => {
-      const isSelected = prev.selectedConditions.includes(c);
-      const newConditions = isSelected
-        ? prev.selectedConditions.filter(x => x !== c)
-        : [...prev.selectedConditions, c];
-
-      const newSeverities = { ...prev.severities };
-      if (isSelected) delete newSeverities[c];
-      else newSeverities[c] = 'moderate';
-
-      return { ...prev, selectedConditions: newConditions, severities: newSeverities };
+  const toggleCond = (name: string) => {
+    setState((prev) => {
+      const exists = prev.selectedConditions.includes(name);
+      const selectedConditions = exists
+        ? prev.selectedConditions.filter((x) => x !== name)
+        : [...prev.selectedConditions, name];
+      const severities = { ...prev.severities };
+      if (exists) delete severities[name];
+      else severities[name] = 'moderate';
+      return { ...prev, selectedConditions, severities };
     });
   };
 
   const toggleAllergy = (a: string) => {
-    setState(prev => ({
-      ...prev,
-      allergies: prev.allergies.includes(a)
-        ? prev.allergies.filter(x => x !== a)
-        : [...prev.allergies, a]
-    }));
+    setState((prev) => {
+      const next = prev.allergies.includes(a)
+        ? prev.allergies.filter((x) => x !== a)
+        : [...prev.allergies, a];
+      return {
+        ...prev,
+        allergies: next,
+        safety: {
+          ...prev.safety,
+          has_food_allergies_or_celiac: prev.safety.has_food_allergies_or_celiac || next.length > 0,
+        },
+      };
+    });
   };
 
-  const handleGenerate = async () => {
-    setIsGenerating(true);
-    setError("");
+  const hasSafetyFlag =
+    Object.values(state.safety).some(Boolean) ||
+    (state.age !== '' && Number(state.age) < 18);
+
+  const validateStep = (currentStep: number): string | null => {
+    if (currentStep === 1) {
+      if (!state.fullName.trim()) return 'Please enter your name.';
+      const ageNum = Number(state.age);
+      if (!Number.isFinite(ageNum) || ageNum < 12 || ageNum > 120) {
+        return 'Please enter a valid age between 12 and 120.';
+      }
+    }
+    if (currentStep === 2) {
+      const h = Number(state.height);
+      const w = Number(state.weight);
+      if (!Number.isFinite(h) || h < 100 || h > 250) {
+        return 'Height must be between 100 and 250 cm.';
+      }
+      if (!Number.isFinite(w) || w < 25 || w > 350) {
+        return 'Weight must be between 25 and 350 kg.';
+      }
+    }
+    if (currentStep === 3 && !state.goal) {
+      return 'Please select a primary goal.';
+    }
+    return null;
+  };
+
+  const handleNext = () => {
+    const err = validateStep(step);
+    if (err) {
+      setError(err);
+      return;
+    }
+    setError('');
+    if (step === 1 && Number(state.age) < 18) {
+      setState((prev) => ({ ...prev, safety: { ...prev.safety, is_under_18: true } }));
+    }
+    setStep((s) => Math.min(TOTAL_STEPS, s + 1));
+  };
+
+  const handleFinish = async () => {
+    const ageErr = validateStep(1) || validateStep(2) || validateStep(3);
+    if (ageErr) {
+      setError(ageErr);
+      return;
+    }
+
+    setIsSubmitting(true);
+    setError('');
 
     try {
-      // Step 1: Save profile
       await saveProfile({
-        full_name: state.fullName,
-        age: state.age,
+        full_name: state.fullName.trim(),
+        age: Number(state.age),
         gender: state.gender,
-        height_cm: state.height,
-        weight_kg: state.weight,
+        height_cm: Number(state.height),
+        weight_kg: Number(state.weight),
         activity_level: state.activityLevel,
         goal: state.goal,
       });
 
-      // Step 2: Save preferences
       await savePreferences({
         diet_style: state.dietStyle,
         cuisine: state.cuisine,
         meal_frequency: state.mealFrequency,
+        allergies: state.allergies,
       });
 
-      // Step 3: Save conditions (with severity data)
-      const conditionsPayload = state.selectedConditions.map((c) => ({
-        name: c,
-        severity: state.severities[c] || "moderate"
-      }));
-      await saveConditions({ conditions: conditionsPayload });
+      await saveConditions({
+        conditions: state.selectedConditions.map((name) => ({
+          name,
+          severity: state.severities[name] || 'moderate',
+        })),
+      });
 
-      // Step 4: Mark onboarding complete
+      const safetyPayload: SafetyScreenRecord = {
+        ...state.safety,
+        is_under_18: state.safety.is_under_18 || Number(state.age) < 18,
+      };
+      await saveSafetyScreen(safetyPayload);
       await completeOnboard();
+      await refetchProfile();
 
-      // Step 5: Generate first meal plan before routing
+      const flagged = Object.values(safetyPayload).some(Boolean);
+      if (flagged) {
+        setBlockedBySafety(true);
+        setIsSubmitting(false);
+        return;
+      }
+
       await generateMealPlan();
-
-      // Step 6: Navigate to dashboard
-      router.push("/dashboard");
-
-    } catch (err: any) {
-      const msg = err?.response?.data?.error || err?.message || "Something went wrong. Please try again.";
-      setError(msg);
-      setIsGenerating(false);
+      router.push('/dashboard');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+      setIsSubmitting(false);
     }
   };
 
-  const meta = STEPS_META[step - 1];
-
-  const bmi = (state.height && state.weight) ? (parseFloat(state.weight) / Math.pow(parseFloat(state.height) / 100, 2)).toFixed(1) : null;
-  const bmiNum = bmi ? parseFloat(bmi) : null;
-  const bmiCat = bmiNum ? (bmiNum < 18.5 ? { l: 'Underweight', c: '#3b82f6' } : bmiNum < 25 ? { l: 'Normal Weight', c: '#22c55e' } : bmiNum < 30 ? { l: 'Overweight', c: '#f59e0b' } : { l: 'Obese', c: '#ef4444' }) : null;
+  const bmi =
+    state.height && state.weight && Number(state.height) > 0
+      ? (Number(state.weight) / Math.pow(Number(state.height) / 100, 2)).toFixed(1)
+      : null;
 
   return (
-    <div className="min-h-screen flex flex-col bg-primary font-['Inter',sans-serif] text-primary">
-      {/* Include Fonts & Icons */}
-      <style dangerouslySetInnerHTML={{
-        __html: `
-        @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap');
-        @import url('https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap');
-        .font-headline { font-family: 'Manrope', sans-serif; }
-        .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
-        .mat-fill { font-variation-settings: 'FILL' 1; }
-        .cond-scroll::-webkit-scrollbar { width: 4px; }
-        .cond-scroll::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 4px; }
-        .cond-scroll::-webkit-scrollbar-thumb { background: #0d9488; border-radius: 4px; }
-      `}} />
+    <AuthGuard skipOnboardingCheck>
+      <div className="min-h-screen bg-background text-foreground flex items-start justify-center px-4 py-8 md:p-10">
+        <div className="w-full max-w-2xl">
+          <div className="flex items-center justify-between mb-6">
+            <Link href="/" className="text-lg font-bold text-primary">
+              Mealithic
+            </Link>
+            <span className="text-xs font-semibold text-foreground/60">
+              Step {step} of {TOTAL_STEPS}
+            </span>
+          </div>
 
-      {/* HEADER */}
+          <div className="flex gap-1.5 h-1.5 rounded-full overflow-hidden mb-6 bg-muted">
+            {Array.from({ length: TOTAL_STEPS }).map((_, i) => (
+              <div
+                key={i}
+                className={`flex-1 transition-all ${
+                  i + 1 <= step ? 'bg-primary' : 'bg-transparent'
+                }`}
+              />
+            ))}
+          </div>
 
-
-      {/* MAIN */}
-      <main className="flex-1 bg-linear-to-br from-[#1a5c46] to-[#001710] flex items-start justify-center px-4 py-8 md:p-10">
-        <div className="w-full max-w-230">
-          <Link href="/" className='mb-8'>
-            <Image src={Logo} alt="Logo" width={200} />
-          </Link>
-
-          {/* Progress Section */}
-          <div className="mb-7 mt-7">
-            <div className="flex justify-between items-end mb-3">
-              <div>
-                <p className="text-[11px] font-bold tracking-widest uppercase text-background/80 mb-1">
-                  Step {step} of {TOTAL_STEPS}
-                </p>
-                <h2 className="font-headline text-[24px] md:text-[28px] font-extrabold text-white tracking-tight">{meta.title}</h2>
-              </div>
-              <span className="font-headline text-2xl font-extrabold text-background">{meta.pct}%</span>
-            </div>
-            <div className="flex gap-1.5 h-1.5 rounded-full overflow-hidden">
-              {Array.from({ length: TOTAL_STEPS }).map((_, i) => (
-                <div key={i} className={`flex-1 transition-all duration-400 rounded-full ${i + 1 < step ? 'bg-background' : i + 1 === step ? 'bg-secondary' : 'bg-primary'}`} />
-              ))}
-            </div>
-          </div> 
-
-          {/* API Error Alert */}
           {error && (
-            <div className="bg-destructive/10 border border-red-500/30 text-red-400 px-4 py-3.5 rounded-2xl mb-6 flex items-center gap-3 text-sm shadow-lg animate-[fadeSlide_0.3s_ease]">
-              <span className="material-symbols-outlined text-[20px] shrink-0">error</span>
-              <p className="font-medium leading-tight">{error}</p>
+            <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl mb-5 text-sm">
+              {error}
             </div>
           )}
 
-          {/* Main Card */}
-          <div className="bg-transparent rounded-[24px] md:rounded-[28px] overflow-hidden shadow-[0_40px_80px_rgba(0,0,0,0.3)] border border-white/10">
-            <div className="grid grid-cols-1 md:grid-cols-[2fr_3fr] min-h-130">
-
-              {/* LEFT PANEL */}
-              <div className="relative overflow-hidden bg-primary hidden md:block">
-                <img src={meta.img} alt="" className="absolute inset-0 w-full h-full object-cover opacity-50" />
-                <div className="absolute inset-0 bg-linear-to-t from-[#001710]/95 via-[#001710]/60 to-[#001710]/30" />
-                <div className="relative z-10 flex flex-col justify-end h-full p-8">
-                  <div className="w-9 h-0.75 bg-primary rounded-full mb-3.5" />
-                  <h3 className="font-headline text-[20px] font-extrabold text-white mb-2 leading-tight">{meta.panelTitle}</h3>
-                  <p className="text-[13px] text-background /75 leading-relaxed">{meta.panelDesc}</p>
-                </div>
-              </div>
-
-              {/* RIGHT PANEL */}
-              <div className="p-6 md:p-10 flex flex-col justify-between bg-card text-foreground">
-                <div className="animate-[fadeSlide_0.3s_ease]">
-
-                  {/* STEP 1: IDENTITY */}
-                  {step === 1 && (
-                    <div className="space-y-6">
-                      <div>
-                        <span className="block text-[10px] font-bold tracking-widest uppercase text-foreground-muted mb-3">Legal Name</span>
-                        <input className="w-full bg-transparent border-[1.5px] border-border rounded-xl p-3 text-sm text-foreground outline-none focus:border-primary focus:ring-4 focus:ring-teal-600/10 transition-all" placeholder="e.g. Arjun Sharma" value={state.fullName} onChange={e => updateState('fullName', e.target.value)} />
-                        <p className="text-[11px] text-foreground-muted mt-1.5">Used to personalise your dashboard and clinical report headers.</p>
-                      </div>
-                      <div>
-                        <span className="block text-[10px] font-bold tracking-widest uppercase text-foreground-muted mb-3">Biological Age</span>
-                        <input type="number" min="12" max="100" className="w-full bg-transparent border-[1.5px] border-border rounded-xl p-3 text-[15px] font-headline font-bold text-foreground outline-none focus:border-primary focus:ring-4 focus:ring-teal-600/10 transition-all" placeholder="28" value={state.age} onChange={e => updateState('age', e.target.value)} />
-                        <p className="text-[11px] text-foreground-muted mt-1.5">Age is the primary variable in your Mifflin-St Jeor BMR calculation.</p>
-                      </div>
-                      <div>
-                        <span className="block text-[10px] font-bold tracking-widest uppercase text-foreground-muted mb-3">Biological Sex</span>
-                        <div className="grid grid-cols-3 gap-2">
-                          {['Male', 'Female', 'Other'].map(g => (
-                            <div key={g} onClick={() => updateState('gender', g)} className={`flex items-center p-3 cursor-pointer rounded-xl transition-all gap-2 border-[1.5px] ${state.gender === g ? 'bg-background border-[#2fbf8c]' : 'bg-transparent border-transparent hover:bg-background'}`}>
-                              <span className={`material-symbols-outlined text-[20px] ${state.gender === g ? 'mat-fill text-primary' : 'text-foreground-muted'}`}>
-                                {g === 'Male' ? 'man' : g === 'Female' ? 'woman' : 'person'}
-                              </span>
-                              <p className="font-headline font-bold text-[13px] flex-1">{g}</p>
-                              <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all ${state.gender === g ? 'bg-primary border-[#2fbf8c]' : 'border-border'}`}>
-                                {state.gender === g && <div className="w-2 h-2 bg-card rounded-full" />}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* STEP 2: METRICS */}
-                  {step === 2 && (
-                    <div className="space-y-6">
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <span className="block text-[10px] font-bold tracking-widest uppercase text-foreground-muted mb-3">Height</span>
-                          <div className="relative">
-                            <input type="number" min="100" max="250" className="w-full text-center bg-transparent border-[1.5px] border-border rounded-xl p-3 text-[15px] font-headline font-bold text-foreground outline-none focus:border-primary focus:ring-4 focus:ring-teal-600/10 transition-all" placeholder="175" value={state.height} onChange={e => updateState('height', e.target.value)} />
-                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-foreground-muted font-semibold">cm</span>
-                          </div>
-                        </div>
-                        <div>
-                          <span className="block text-[10px] font-bold tracking-widest uppercase text-foreground-muted mb-3">Weight</span>
-                          <div className="relative">
-                            <input type="number" min="30" max="250" className="w-full text-center bg-transparent border-[1.5px] border-border rounded-xl p-3 text-[15px] font-headline font-bold text-foreground outline-none focus:border-primary focus:ring-4 focus:ring-teal-600/10 transition-all" placeholder="70" value={state.weight} onChange={e => updateState('weight', e.target.value)} />
-                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-foreground-muted font-semibold">kg</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {bmi ? (
-                        <div className="bg-transparent border-[1.5px] border-border rounded-xl p-4 flex justify-between items-center">
-                          <div>
-                            <p className="text-[11px] font-bold tracking-widest uppercase text-foreground-muted mb-0.5">Computed BMI</p>
-                            <p className="font-headline text-[26px] font-extrabold text-foreground">{bmi}</p>
-                          </div>
-                          <span className="px-3 py-1 rounded-full text-[11px] font-bold border" style={{ backgroundColor: bmiCat ? `${bmiCat.c}20` : undefined, color: bmiCat?.c, borderColor: bmiCat ? `${bmiCat.c}40` : undefined }}>
-                            {bmiCat?.l}
-                          </span>
-                        </div>
-                      ) : (
-                        <div className="bg-transparent rounded-xl p-4 text-center">
-                          <p className="text-xs text-foreground-muted">Enter height and weight to compute your BMI</p>
-                        </div>
-                      )}
-                      <p className="text-[11px] text-foreground-muted leading-relaxed">BMI is used alongside your conditions to validate caloric targets. The Mifflin-St Jeor equation requires both metrics to derive your precise basal metabolic rate.</p>
-                    </div>
-                  )}
-
-                  {/* STEP 3: OBJECTIVE */}
-                  {step === 3 && (
-                    <div>
-                      <span className="block text-[10px] font-bold tracking-widest uppercase text-foreground-muted mb-3">Primary Nutritional Objective</span>
-                      <div className="flex flex-col gap-2">
-                        {[
-                          { id: 'Lose Weight', icon: 'trending_down', desc: 'Caloric deficit targeting 0.5–1 kg/week reduction', adj: '-25% TDEE' },
-                          { id: 'Gain Muscle', icon: 'fitness_center', desc: 'Caloric surplus supporting anabolic muscle synthesis', adj: '+10% TDEE' },
-                          { id: 'Maintain Weight', icon: 'balance', desc: 'Energy-neutral maintenance of current body composition', adj: 'TDEE' },
-                          { id: 'Improve Health', icon: 'favorite', desc: 'Condition-focused diet optimisation without weight change', adj: 'TDEE' },
-                          { id: 'Manage Condition', icon: 'medical_services', desc: 'Clinical-first approach — conditions drive all constraints', adj: 'Clinical' },
-                        ].map(g => (
-                          <div key={g.id} onClick={() => updateState('goal', g.id)} className={`flex items-center gap-3.5 p-3.5 rounded-xl cursor-pointer border-2 transition-all ${state.goal === g.id ? 'bg-background border-primary' : 'bg-transparent border-transparent hover:bg-background hover:border-primary/30'}`}>
-                            <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${state.goal === g.id ? 'bg-primary' : 'bg-muted'}`}>
-                              <span className={`material-symbols-outlined mat-fill text-[20px] ${state.goal === g.id ? 'text-white' : 'text-foreground-muted'}`}>{g.icon}</span>
-                            </div>
-                            <div className="flex-1">
-                              <p className="font-headline text-[14px] font-bold text-foreground">{g.id}</p>
-                              <p className="text-xs text-foreground-muted mt-0.5">{g.desc}</p>
-                            </div>
-                            <span className={`hidden sm:inline-block text-[11px] font-bold px-2 py-1 rounded-md whitespace-nowrap ${state.goal === g.id ? 'bg-background text-primary' : 'bg-muted text-foreground-muted'}`}>{g.adj}</span>
-                          </div>
-                        ))}
-                      </div>
-                      <p className="text-[11px] text-foreground-muted mt-3 leading-relaxed">Your goal modifies your TDEE to produce your daily caloric target. Medical conditions may further restrict this value for clinical safety.</p>
-                    </div>
-                  )}
-
-                  {/* STEP 4: CONDITIONS */}
-                  {step === 4 && (
-                    <div>
-                      <span className="block text-[10px] font-bold tracking-widest uppercase text-foreground-muted mb-3">Medical Condition Registry</span>
-                      <div className="flex flex-wrap gap-1.5 mb-3.5">
-                        {Object.keys(CONDITION_MAP).map(c => (
-                          <span key={c} onClick={() => updateState('_activeCat', c as keyof typeof CONDITION_MAP)} className={`px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer border-[1.5px] whitespace-nowrap transition-all ${state._activeCat === c ? 'bg-primary border-primary text-white' : 'bg-card border-border text-foreground-muted hover:border-primary/50'}`}>
-                            {c}
-                          </span>
-                        ))}
-                      </div>
-                      <div className="max-h-70 overflow-y-auto pr-1 cond-scroll flex flex-col gap-1.5">
-                        {(CONDITION_MAP[state._activeCat] || []).map(cond => (
-                          <div key={cond} onClick={() => toggleCond(cond)} className={`p-3 rounded-xl flex justify-between items-start cursor-pointer border-[1.5px] transition-all ${state.selectedConditions.includes(cond) ? 'bg-background border-primary' : 'bg-transparent border-transparent hover:bg-background hover:border-[#2da084]/30'}`}>
-                            <p className="font-headline text-[13px] font-bold text-foreground pt-0.5">{cond}</p>
-                            <div className="flex items-center gap-2">
-                              {state.selectedConditions.includes(cond) && (
-                                <select className="text-[11px] px-2 py-1 rounded-md border border-border bg-card text-primary font-semibold cursor-pointer outline-none" onClick={e => e.stopPropagation()} onChange={e => setState(p => ({ ...p, severities: { ...p.severities, [cond]: e.target.value } }))} value={state.severities[cond] || 'moderate'}>
-                                  {['mild', 'moderate', 'severe'].map(s => <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>)}
-                                </select>
-                              )}
-                              <div className={`w-5 h-5 rounded-md border-[1.5px] flex items-center justify-center shrink-0 transition-all ${state.selectedConditions.includes(cond) ? 'bg-primary border-primary' : 'border-border'}`}>
-                                {state.selectedConditions.includes(cond) && <span className="text-white text-xs font-bold leading-none">✓</span>}
-                              </div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                      {state.selectedConditions.length > 0 ? (
-                        <div className="mt-3 p-2.5 bg-background rounded-lg border-l-4 border-primary">
-                          <p className="text-xs font-semibold text-primary mb-1">{state.selectedConditions.length} condition{state.selectedConditions.length > 1 ? 's' : ''} registered</p>
-                          <p className="text-[11px] text-primary">{state.selectedConditions.join(' · ')}</p>
-                        </div>
-                      ) : (
-                        <p className="text-[11px] text-foreground-muted mt-3 leading-relaxed">No conditions? Skip this step. Your plan will be built on goals and lifestyle only.</p>
-                      )}
-                    </div>
-                  )}
-
-                  {/* STEP 5: LIFESTYLE */}
-                  {step === 5 && (
-                    <div>
-                      <span className="block text-[10px] font-bold tracking-widest uppercase text-foreground-muted mb-3">Metabolic Activity Level</span>
-                      <div className="flex flex-col gap-2">
-                        {[
-                          { id: 'Sedentary', sub: 'Minimal exercise, office-based work', mult: '×1.2' },
-                          { id: 'Light', sub: '1–3 light sessions per week', mult: '×1.375' },
-                          { id: 'Moderate', sub: '3–5 sessions of elevated heart rate weekly', mult: '×1.55' },
-                          { id: 'Active', sub: 'Daily intensive training or manual labour', mult: '×1.725' },
-                        ].map(a => (
-                          <div key={a.id} onClick={() => updateState('activityLevel', a.id)} className={`flex items-center p-3.5 rounded-xl cursor-pointer transition-all border-[1.5px] ${state.activityLevel === a.id ? 'bg-background border-primary' : 'bg-transparent border-transparent hover:bg-background'}`}>
-                            <div className="flex-1">
-                              <p className="font-headline text-[14px] font-bold text-foreground">{a.id}</p>
-                              <p className="text-xs text-foreground-muted mt-0.5">{a.sub}</p>
-                            </div>
-                            <span className={`hidden sm:inline-block text-[11px] font-bold px-2 py-1 rounded-md mr-3 ${state.activityLevel === a.id ? 'bg-background text-primary' : 'bg-muted text-foreground-muted'}`}>{a.mult}</span>
-                            <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all ${state.activityLevel === a.id ? 'bg-primary border-[#2fbf8c]' : 'border-border'}`}>
-                              {state.activityLevel === a.id && <div className="w-2 h-2 bg-card rounded-full" />}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* STEP 6: PREFERENCES */}
-                  {step === 6 && (
-                    <div className="space-y-5">
-                      <div>
-                        <span className="block text-[10px] font-bold tracking-widest uppercase text-foreground-muted mb-2.5">Dietary Protocol</span>
-                        <div className="flex flex-wrap gap-2">
-                          {['No restriction', 'Vegetarian', 'Vegan', 'Non-Vegetarian'].map(d => (
-                            <span key={d} onClick={() => updateState('dietStyle', d)} className={`px-3.5 py-2 rounded-full text-[13px] font-medium cursor-pointer border-[1.5px] transition-all flex items-center gap-1.5 ${state.dietStyle === d ? 'bg-primary border-primary text-white' : 'bg-card border-border text-foreground-muted hover:border-[#2fbf8c] hover:text-primary'}`}>
-                              {state.dietStyle === d && <span className="material-symbols-outlined text-[14px]">check</span>} {d}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                      <div>
-                        <span className="block text-[10px] font-bold tracking-widest uppercase text-foreground-muted mb-2.5">Cuisine Preference</span>
-                        <div className="flex flex-wrap gap-2">
-                          {['Indian', 'Global', 'Mediterranean', 'Asian', 'Western'].map(c => (
-                            <span key={c} onClick={() => updateState('cuisine', c)} className={`px-3.5 py-2 rounded-full text-[13px] font-medium cursor-pointer border-[1.5px] transition-all flex items-center gap-1.5 ${state.cuisine === c ? 'bg-primary border-primary text-white' : 'bg-card border-border text-foreground-muted hover:border-[#2fbf8c] hover:text-primary'}`}>
-                              {state.cuisine === c && <span className="material-symbols-outlined text-[14px]">check</span>} {c}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                      <div>
-                        <span className="block text-[10px] font-bold tracking-widest uppercase text-foreground-muted mb-2.5">Daily Meal Frequency</span>
-                        <div className="flex gap-2">
-                          {[2, 3, 4, 5, 6].map(f => (
-                            <div key={f} onClick={() => updateState('mealFrequency', f)} className={`flex-1 flex flex-col items-center justify-center py-2 sm:py-3 rounded-xl cursor-pointer border-[1.5px] transition-all ${state.mealFrequency === f ? 'bg-background border-primary' : 'bg-transparent border-transparent hover:bg-background'}`}>
-                              <p className={`font-headline text-[18px] sm:text-[22px] font-extrabold ${state.mealFrequency === f ? 'text-primary' : 'text-foreground'}`}>{f}</p>
-                              <p className="text-[10px] sm:text-[11px] text-foreground-muted">meals</p>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                      <div>
-                        <span className="block text-[10px] font-bold tracking-widest uppercase text-foreground-muted mb-2.5">Allergen Exclusions</span>
-                        <div className="flex flex-wrap gap-2">
-                          {['Nuts', 'Dairy', 'Gluten', 'Soy', 'Eggs', 'Shellfish', 'Peanuts'].map(a => (
-                            <span key={a} onClick={() => toggleAllergy(a)} className={`px-3.5 py-2 rounded-full text-[13px] font-medium cursor-pointer border-[1.5px] transition-all flex items-center gap-1.5 ${state.allergies.includes(a) ? 'bg-card border-red-300 text-red-700' : 'bg-card border-border text-foreground-muted hover:border-red-300 hover:text-red-700'}`}>
-                              {state.allergies.includes(a) && <span className="material-symbols-outlined text-[14px]">block</span>} {a}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* STEP 7: REVIEW */}
-                  {step === 7 && (
-                    <div className="flex flex-col gap-3">
-                      <div className="bg-transparent rounded-xl overflow-hidden border-[1.5px] border-border">
-                        <div className="bg-muted px-4 py-3 flex justify-between items-center">
-                          <div className="flex items-center gap-2 text-primary">
-                            <span className="material-symbols-outlined mat-fill text-[18px]">person</span>
-                            <span className="font-headline text-[13px] font-bold text-foreground">Identity & Biometrics</span>
-                          </div>
-                          <span onClick={() => setStep(1)} className="text-xs font-semibold text-primary cursor-pointer hover:underline">Edit</span>
-                        </div>
-                        <div className="p-4 space-y-2 text-[13px]">
-                          <div className="flex justify-between border-b border-border pb-2"><span className="text-foreground-muted">Name</span><span className="font-semibold text-foreground">{state.fullName || '—'}</span></div>
-                          <div className="flex justify-between border-b border-border pb-2"><span className="text-foreground-muted">Age / Sex</span><span className="font-semibold text-foreground">{state.age || '—'} / {state.gender}</span></div>
-                          <div className="flex justify-between border-b border-border pb-2"><span className="text-foreground-muted">Height / Weight</span><span className="font-semibold text-foreground">{state.height || '—'}cm / {state.weight || '—'}kg</span></div>
-                          <div className="flex justify-between"><span className="text-foreground-muted">Goal</span><span className="font-semibold text-foreground">{state.goal || '—'}</span></div>
-                        </div>
-                      </div>
-
-                      <div className="bg-transparent rounded-xl overflow-hidden border-[1.5px] border-border">
-                        <div className="bg-muted px-4 py-3 flex justify-between items-center">
-                          <div className="flex items-center gap-2 text-primary">
-                            <span className="material-symbols-outlined mat-fill text-[18px]">medical_services</span>
-                            <span className="font-headline text-[13px] font-bold text-foreground">Clinical Profile</span>
-                          </div>
-                          <span onClick={() => setStep(4)} className="text-xs font-semibold text-primary cursor-pointer hover:underline">Edit</span>
-                        </div>
-                        <div className="p-4 space-y-2 text-[13px]">
-                          {state.selectedConditions.length > 0 ? state.selectedConditions.map(c => (
-                            <div key={c} className="flex justify-between border-b border-border pb-2 last:border-0 last:pb-0">
-                              <span className="text-foreground-muted">{c}</span>
-                              <span className="font-semibold text-primary capitalize">{state.severities[c] || 'moderate'}</span>
-                            </div>
-                          )) : <p className="text-foreground-muted">No conditions registered.</p>}
-                        </div>
-                      </div>
-
-                      <div className="bg-transparent rounded-xl overflow-hidden border-[1.5px] border-border">
-                        <div className="bg-muted px-4 py-3 flex justify-between items-center">
-                          <div className="flex items-center gap-2 text-primary">
-                            <span className="material-symbols-outlined mat-fill text-[18px]">eco</span>
-                            <span className="font-headline text-[13px] font-bold text-foreground">Lifestyle & Diet</span>
-                          </div>
-                          <span onClick={() => setStep(5)} className="text-xs font-semibold text-primary cursor-pointer hover:underline">Edit</span>
-                        </div>
-                        <div className="p-4 space-y-2 text-[13px]">
-                          <div className="flex justify-between border-b border-border pb-2"><span className="text-foreground-muted">Activity</span><span className="font-semibold text-foreground">{state.activityLevel}</span></div>
-                          <div className="flex justify-between border-b border-border pb-2"><span className="text-foreground-muted">Diet Style</span><span className="font-semibold text-foreground">{state.dietStyle}</span></div>
-                          <div className="flex justify-between border-b border-border pb-2"><span className="text-foreground-muted">Cuisine</span><span className="font-semibold text-foreground">{state.cuisine}</span></div>
-                          <div className="flex justify-between border-b border-border pb-2"><span className="text-foreground-muted">Meals / Day</span><span className="font-semibold text-foreground">{state.mealFrequency}</span></div>
-                          <div className="flex justify-between"><span className="text-foreground-muted">Allergies</span><span className="font-semibold text-foreground">{state.allergies.join(', ') || 'None'}</span></div>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                </div>
-
-                {/* NAVIGATION */}
-                <div className="flex justify-between items-center pt-7 mt-7 border-t border-border">
-                  {step > 1 ? (
-                    <button onClick={() => setStep(step - 1)} className="flex items-center gap-1.5 text-foreground-muted font-headline font-semibold px-4 py-3 rounded-xl hover:bg-transparent hover:text-foreground-muted transition-colors text-sm">
-                      <span className="material-symbols-outlined text-[18px]">arrow_back</span> Back
-                    </button>
-                  ) : <div />}
-
-                  {step < TOTAL_STEPS ? (
-                    <button onClick={() => setStep(step + 1)} className="flex items-center gap-2 bg-linear-to-br from-[#56dda8] to-[#2fbf8c] text-primary font-headline font-bold rounded-xl py-3.5 px-6 sm:px-7 text-[14px] sm:text-[15px] hover:translate-y-px transition-transform shadow-[0_10px_20px_rgba(47,191,140,0.2)]">
-                      Next Step <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
-                    </button>
-                  ) : (
-                    <button disabled={isGenerating} onClick={handleGenerate} className="flex items-center justify-center gap-2 bg-linear-to-br from-[#56dda8] to-[#0d9488] text-primary font-headline font-bold rounded-xl py-3.5 px-6 sm:px-7 text-[14px] sm:text-[15px] hover:translate-y-px transition-all shadow-[0_10px_20px_rgba(47,191,140,0.2)] disabled:opacity-75 disabled:cursor-wait">
-                      {isGenerating ? (
-                        <>
-                          <div className="w-4 h-4 border-2 border-[#003826]/30 border-t-[#003826] rounded-full animate-spin" />
-                          Generating...
-                        </>
-                      ) : (
-                        <>✦ Generate Plan <span className="material-symbols-outlined text-[18px]">auto_awesome</span></>
-                      )}
-                    </button>
-                  )}
-                </div>
-
+          {blockedBySafety ? (
+            <div className="bg-card border border-amber-300 rounded-2xl p-6 space-y-4">
+              <h1 className="text-xl font-bold text-foreground">
+                Please consult a clinician before generating a meal plan
+              </h1>
+              <p className="text-sm text-foreground/80 leading-relaxed">
+                Your profile and safety screen have been saved. Because one or more clinical safety
+                flags apply (kidney disease, potassium-affecting medications, pregnancy, age under
+                18, insulin/glucose-lowering medications, or food allergies/celiac disease),
+                Mealithic will not generate an automated meal plan.
+              </p>
+              <p className="text-sm text-foreground/70">
+                Please speak with a physician or registered dietitian for individualized nutrition
+                guidance. You can update your answers anytime in Settings.
+              </p>
+              <div className="flex flex-wrap gap-3 pt-2">
+                <Link
+                  href="/settings"
+                  className="px-5 py-2.5 rounded-xl bg-primary text-primary-foreground text-sm font-semibold"
+                >
+                  Review in Settings
+                </Link>
+                <Link
+                  href="/dashboard"
+                  className="px-5 py-2.5 rounded-xl border border-border text-sm font-semibold text-foreground"
+                >
+                  Go to Dashboard
+                </Link>
               </div>
             </div>
-          </div>
+          ) : (
+            <div className="bg-card border border-border rounded-2xl p-6 md:p-8 space-y-6">
+              {step === 1 && (
+                <div className="space-y-5">
+                  <h1 className="text-xl font-bold">Profile details</h1>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase text-foreground/60 mb-1.5" htmlFor="onboard-name">
+                      Full name
+                    </label>
+                    <input
+                      id="onboard-name"
+                      className="w-full border border-border rounded-xl px-3 py-2.5 bg-background text-sm"
+                      placeholder="e.g. Arjun Sharma"
+                      value={state.fullName}
+                      onChange={(e) => updateState('fullName', e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase text-foreground/60 mb-1.5" htmlFor="onboard-age">
+                      Age (years)
+                    </label>
+                    <input
+                      id="onboard-age"
+                      type="number"
+                      min={12}
+                      max={120}
+                      className="w-full border border-border rounded-xl px-3 py-2.5 bg-background text-sm"
+                      placeholder="28"
+                      value={state.age}
+                      onChange={(e) => updateState('age', e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <span className="block text-xs font-semibold uppercase text-foreground/60 mb-1.5">
+                      Sex (used for BMR & safe calorie floor)
+                    </span>
+                    <div className="grid grid-cols-3 gap-2">
+                      {(['male', 'female', 'other'] as const).map((g) => (
+                        <button
+                          key={g}
+                          type="button"
+                          onClick={() => updateState('gender', g)}
+                          className={`py-2.5 px-3 rounded-xl border text-sm font-medium capitalize ${
+                            state.gender === g
+                              ? 'border-primary bg-primary/10 text-primary'
+                              : 'border-border bg-background text-foreground'
+                          }`}
+                        >
+                          {g}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
 
-          <p className="text-center text-[11px] text-white/40 mt-5 max-w-125 mx-auto leading-relaxed">
-            {meta.note}
-          </p>
+              {step === 2 && (
+                <div className="space-y-5">
+                  <h1 className="text-xl font-bold">Body measurements</h1>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold uppercase text-foreground/60 mb-1.5" htmlFor="onboard-height">
+                        Height (cm)
+                      </label>
+                      <input
+                        id="onboard-height"
+                        type="number"
+                        min={100}
+                        max={250}
+                        className="w-full border border-border rounded-xl px-3 py-2.5 bg-background text-sm"
+                        placeholder="175"
+                        value={state.height}
+                        onChange={(e) => updateState('height', e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold uppercase text-foreground/60 mb-1.5" htmlFor="onboard-weight">
+                        Weight (kg)
+                      </label>
+                      <input
+                        id="onboard-weight"
+                        type="number"
+                        min={25}
+                        max={350}
+                        className="w-full border border-border rounded-xl px-3 py-2.5 bg-background text-sm"
+                        placeholder="70"
+                        value={state.weight}
+                        onChange={(e) => updateState('weight', e.target.value)}
+                      />
+                    </div>
+                  </div>
+                  {bmi && (
+                    <div className="p-4 rounded-xl border border-border bg-muted/40 flex items-center justify-between">
+                      <span className="text-sm text-foreground/70">Estimated BMI</span>
+                      <span className="text-xl font-bold">{bmi}</span>
+                    </div>
+                  )}
+                </div>
+              )}
 
+              {step === 3 && (
+                <div className="space-y-4">
+                  <h1 className="text-xl font-bold">Goal & activity level</h1>
+                  <div className="space-y-2">
+                    {[
+                      { id: 'weight_loss' as const, label: 'Lose weight', desc: 'TDEE minus 15%, never below sex-specific calorie floor (1,200 female / 1,500 male & other).' },
+                      { id: 'maintain' as const, label: 'Maintain weight', desc: 'Matches your estimated daily energy expenditure (TDEE).' },
+                      { id: 'muscle_gain' as const, label: 'Gain muscle', desc: 'TDEE plus 10% modest surplus.' },
+                    ].map((g) => (
+                      <button
+                        key={g.id}
+                        type="button"
+                        onClick={() => updateState('goal', g.id)}
+                        className={`w-full text-left p-4 rounded-xl border ${
+                          state.goal === g.id
+                            ? 'border-primary bg-primary/10'
+                            : 'border-border bg-background'
+                        }`}
+                      >
+                        <p className="font-semibold text-sm">{g.label}</p>
+                        <p className="text-xs text-foreground/60 mt-0.5">{g.desc}</p>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="pt-2">
+                    <span className="block text-xs font-semibold uppercase text-foreground/60 mb-2">
+                      Activity level
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      {[
+                        { id: 'sedentary' as const, label: 'Sedentary (×1.2)' },
+                        { id: 'light' as const, label: 'Light (×1.375)' },
+                        { id: 'moderate' as const, label: 'Moderate (×1.55)' },
+                        { id: 'active' as const, label: 'Active (×1.725)' },
+                      ].map((a) => (
+                        <button
+                          key={a.id}
+                          type="button"
+                          onClick={() => updateState('activityLevel', a.id)}
+                          className={`p-3 rounded-xl border text-sm font-medium ${
+                            state.activityLevel === a.id
+                              ? 'border-primary bg-primary/10 text-primary'
+                              : 'border-border bg-background'
+                          }`}
+                        >
+                          {a.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {step === 4 && (
+                <div className="space-y-4">
+                  <h1 className="text-xl font-bold">Supported health conditions</h1>
+                  <p className="text-xs text-foreground/70">
+                    Only conditions with published guideline rules currently verified in our database are shown.
+                  </p>
+                  {loadingConditions ? (
+                    <p className="text-sm text-foreground/60 py-4">Loading conditions…</p>
+                  ) : conditionsError ? (
+                    <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
+                      {conditionsError}
+                    </div>
+                  ) : supportedConditions.length === 0 ? (
+                    <p className="text-sm text-foreground/60 py-4">No supported conditions available.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {supportedConditions.map((cond) => {
+                        const checked = state.selectedConditions.includes(cond.name);
+                        return (
+                          <div
+                            key={cond.condition_id}
+                            onClick={() => toggleCond(cond.name)}
+                            className={`p-4 rounded-xl border cursor-pointer ${
+                              checked ? 'border-primary bg-primary/5' : 'border-border bg-background'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <div>
+                                <p className="font-semibold text-sm">{cond.name}</p>
+                                {cond.description && (
+                                  <p className="text-xs text-foreground/60 mt-1">{cond.description}</p>
+                                )}
+                              </div>
+                              <input type="checkbox" readOnly checked={checked} className="mt-1 h-4 w-4" />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {step === 5 && (
+                <div className="space-y-5">
+                  <h1 className="text-xl font-bold">Clinical safety screen</h1>
+                  <p className="text-xs text-foreground/70">
+                    Answer honestly. If any item applies, automated meal planning will be paused and
+                    we will advise consulting a clinician.
+                  </p>
+                  <div className="space-y-3">
+                    {SAFETY_QUESTIONS.map((q) => (
+                      <label
+                        key={q.key}
+                        className="flex items-start gap-3 p-3.5 rounded-xl border border-border bg-background cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={state.safety[q.key]}
+                          onChange={(e) =>
+                            setState((prev) => ({
+                              ...prev,
+                              safety: { ...prev.safety, [q.key]: e.target.checked },
+                            }))
+                          }
+                          className="mt-1 h-4 w-4 shrink-0"
+                        />
+                        <span>
+                          <span className="block text-sm font-medium">{q.label}</span>
+                          <span className="block text-xs text-foreground/60 mt-0.5">{q.detail}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {step === 6 && (
+                <div className="space-y-5">
+                  <h1 className="text-xl font-bold">Diet preferences</h1>
+                  <div>
+                    <span className="block text-xs font-semibold uppercase text-foreground/60 mb-2">
+                      Diet style
+                    </span>
+                    <div className="grid grid-cols-3 gap-2">
+                      {[
+                        { id: 'veg' as const, label: 'Vegetarian' },
+                        { id: 'vegan' as const, label: 'Vegan' },
+                        { id: 'non-veg' as const, label: 'Non-veg' },
+                      ].map((d) => (
+                        <button
+                          key={d.id}
+                          type="button"
+                          onClick={() => updateState('dietStyle', d.id)}
+                          className={`p-3 rounded-xl border text-sm font-medium ${
+                            state.dietStyle === d.id
+                              ? 'border-primary bg-primary/10 text-primary'
+                              : 'border-border bg-background'
+                          }`}
+                        >
+                          {d.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <span className="block text-xs font-semibold uppercase text-foreground/60 mb-2">
+                      Cuisine
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      {['indian', 'global'].map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => updateState('cuisine', c)}
+                          className={`px-4 py-2 rounded-xl border text-sm font-medium capitalize ${
+                            state.cuisine === c
+                              ? 'border-primary bg-primary/10 text-primary'
+                              : 'border-border bg-background'
+                          }`}
+                        >
+                          {c}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <span className="block text-xs font-semibold uppercase text-foreground/60 mb-2">
+                      Meals per day
+                    </span>
+                    <div className="grid grid-cols-5 gap-2">
+                      {[2, 3, 4, 5, 6].map((f) => (
+                        <button
+                          key={f}
+                          type="button"
+                          onClick={() => updateState('mealFrequency', f)}
+                          className={`p-2.5 rounded-xl border text-sm font-bold ${
+                            state.mealFrequency === f
+                              ? 'border-primary bg-primary/10 text-primary'
+                              : 'border-border bg-background'
+                          }`}
+                        >
+                          {f}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <span className="block text-xs font-semibold uppercase text-foreground/60 mb-2">
+                      Known food allergies (triggers clinician screen if selected)
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      {['Gluten / Celiac', 'Dairy', 'Nuts', 'Peanuts', 'Soy', 'Eggs', 'Fish', 'Shellfish'].map((a) => (
+                        <button
+                          key={a}
+                          type="button"
+                          onClick={() => toggleAllergy(a)}
+                          className={`px-3 py-1.5 rounded-full border text-xs font-medium ${
+                            state.allergies.includes(a)
+                              ? 'border-red-400 bg-red-50 text-red-700'
+                              : 'border-border bg-background text-foreground'
+                          }`}
+                        >
+                          {a}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {step === 7 && (
+                <div className="space-y-4">
+                  <h1 className="text-xl font-bold">Review & finish</h1>
+                  <div className="rounded-xl border border-border p-4 space-y-2 text-sm">
+                    <div className="flex justify-between"><span className="text-foreground/60">Name</span><span className="font-medium">{state.fullName}</span></div>
+                    <div className="flex justify-between"><span className="text-foreground/60">Age / Sex</span><span className="font-medium capitalize">{state.age} / {state.gender}</span></div>
+                    <div className="flex justify-between"><span className="text-foreground/60">Height / Weight</span><span className="font-medium">{state.height} cm / {state.weight} kg {bmi ? `(BMI ${bmi})` : ''}</span></div>
+                    <div className="flex justify-between"><span className="text-foreground/60">Goal / Activity</span><span className="font-medium capitalize">{state.goal.replace('_', ' ')} / {state.activityLevel}</span></div>
+                    <div className="flex justify-between"><span className="text-foreground/60">Conditions</span><span className="font-medium">{state.selectedConditions.join(', ') || 'None'}</span></div>
+                    <div className="flex justify-between"><span className="text-foreground/60">Diet / Cuisine / Meals</span><span className="font-medium capitalize">{state.dietStyle} / {state.cuisine} / {state.mealFrequency}/day</span></div>
+                    <div className="flex justify-between"><span className="text-foreground/60">Allergies</span><span className="font-medium">{state.allergies.join(', ') || 'None'}</span></div>
+                  </div>
+                  {hasSafetyFlag && (
+                    <div className="p-4 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-sm">
+                      One or more safety screen flags apply. Completing onboarding will save your profile
+                      without generating a meal plan and advise consulting a clinician.
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="flex justify-between items-center pt-4 border-t border-border">
+                {step > 1 ? (
+                  <button
+                    type="button"
+                    onClick={() => { setError(''); setStep((s) => s - 1); }}
+                    className="px-4 py-2.5 rounded-xl border border-border text-sm font-semibold"
+                  >
+                    Back
+                  </button>
+                ) : (
+                  <div />
+                )}
+
+                {step < TOTAL_STEPS ? (
+                  <button
+                    type="button"
+                    onClick={handleNext}
+                    className="px-6 py-2.5 rounded-xl bg-primary text-primary-foreground text-sm font-semibold"
+                  >
+                    Next
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => { void handleFinish(); }}
+                    className="px-6 py-2.5 rounded-xl bg-primary text-primary-foreground text-sm font-semibold disabled:opacity-60"
+                  >
+                    {isSubmitting
+                      ? 'Saving…'
+                      : hasSafetyFlag
+                        ? 'Save Profile'
+                        : 'Save & Generate Plan'}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
-      </main>
-    </div>
+      </div>
+    </AuthGuard>
   );
 }

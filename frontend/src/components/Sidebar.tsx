@@ -1,89 +1,167 @@
-// frontend/src/components/Sidebar.tsx
-"use client";
+'use client';
 
-import React from "react";
-import Link  from "next/link";
-import { LayoutDashboard, Calendar, Utensils, BarChart3, Bot, Stethoscope, Settings } from "lucide-react";
-import { useUser } from "@/context/UserContext";
-import Logo from "../../public/MealilthicLogoWhite.svg";
-import Image from "next/image";
+import React, { useState } from 'react';
+import Link from 'next/link';
+import Image from 'next/image';
+import { useRouter } from 'next/navigation';
+import {
+  LayoutDashboard,
+  Calendar,
+  Utensils,
+  BarChart3,
+  Bot,
+  Settings,
+  Shield,
+  LogOut,
+  Menu,
+  X,
+} from 'lucide-react';
+import { useUser } from '@/context/UserContext';
+import { supabase } from '@/lib/supabase';
+import Logo from '../../public/MealilthicLogoWhite.svg';
 
 interface SidebarProps {
-  activePage: 'dashboard' | 'meal-plan' | 'recipes' | 'insights' | 'chatbot' | 'temporary-conditions' | 'settings';
+  activePage: 'dashboard' | 'meal-plan' | 'recipes' | 'insights' | 'chatbot' | 'temporary-conditions' | 'settings' | 'admin';
 }
 
 export default function Sidebar({ activePage }: SidebarProps) {
-  // FIX m-04: Use context instead of per-mount API call
   const { profile } = useUser();
+  const router = useRouter();
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   const navItems = [
-    { id: 'dashboard',           label: 'Dashboard',         icon: LayoutDashboard, href: '/dashboard' },
-    { id: 'meal-plan',           label: 'My Meal Plan',       icon: Calendar,        href: '/meal-plan' },
-    { id: 'recipes',             label: 'Recipes',            icon: Utensils,        href: '/recipes' },
-    { id: 'insights',            label: 'Nutrition Insights', icon: BarChart3,       href: '/insights' },
-    { id: 'chatbot',             label: 'AI Assistant',       icon: Bot,             href: '/chatbot' },
-    { id: 'temporary-conditions',label: 'Temporary Cond.',    icon: Stethoscope,     href: '/temporary-conditions' },
-    { id: 'settings',            label: 'Settings',           icon: Settings,        href: '/settings', spacing: true },
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, href: '/dashboard' },
+    { id: 'meal-plan', label: 'My Meal Plan', icon: Calendar, href: '/meal-plan' },
+    { id: 'recipes', label: 'Recipes', icon: Utensils, href: '/recipes' },
+    { id: 'insights', label: 'Insights', icon: BarChart3, href: '/insights' },
+    ...(process.env.NEXT_PUBLIC_ENABLE_CHATBOT === 'true'
+      ? [{ id: 'chatbot', label: 'Assistant', icon: Bot, href: '/chatbot' }]
+      : []),
+    { id: 'settings', label: 'Settings', icon: Settings, href: '/settings' },
+    ...(profile?.is_admin
+      ? [{ id: 'admin', label: 'Admin', icon: Shield, href: '/admin' }]
+      : []),
   ];
 
+  const initials = (profile?.full_name || profile?.email || 'U')
+    .split(/\s+/)
+    .map(p => p[0]?.toUpperCase() || '')
+    .slice(0, 2)
+    .join('');
+
+  const handleSignOut = async () => {
+    await supabase.auth.signOut();
+    router.replace('/login');
+  };
+
   return (
-    <aside className="w-55 bg-sidebar border-r border-border hidden md:flex flex-col fixed h-full z-20 shadow-sm">
-      <div className="p-6 flex items-center gap-2">
-              <Link href="/">
-                <Image src={Logo} alt="Logo" width={200} />
-              </Link>
+    <>
+      {/* Mobile top bar */}
+      <div className="md:hidden fixed top-0 left-0 right-0 h-14 bg-sidebar border-b border-border z-30 flex items-center justify-between px-4">
+        <Link href="/dashboard" aria-label="Mealithic home">
+          <Image src={Logo} alt="Mealithic" width={130} />
+        </Link>
+        <button
+          type="button"
+          onClick={() => setMobileOpen(!mobileOpen)}
+          aria-label="Toggle navigation menu"
+          className="p-2 rounded-lg text-sidebar-foreground hover:bg-background/10 focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+        </button>
       </div>
 
-      <nav className="flex-1 px-4 space-y-1">
-        {navItems.map((item) => {
-          const Icon     = item.icon;
-          const isActive = activePage === item.id;
-          return (
-            <Link
-              key={item.id}
-              href={item.href}
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-lg font-medium transition-all ${
-                item.spacing ? 'mt-0' : ''
-              } ${
-                isActive
-                  ? 'bg-primary text-primary-foreground shadow-sm'
-                  : 'text-sidebar-foreground hover:bg-background hover:text-foreground'
-              }`}
+      {/* Mobile drawer */}
+      {mobileOpen && (
+        <div className="md:hidden fixed inset-0 z-20 pt-14 bg-black/40" onClick={() => setMobileOpen(false)}>
+          <nav
+            className="bg-sidebar w-64 h-full p-4 space-y-1 flex flex-col"
+            onClick={e => e.stopPropagation()}
+          >
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activePage === item.id;
+              return (
+                <Link
+                  key={item.id}
+                  href={item.href}
+                  onClick={() => setMobileOpen(false)}
+                  className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium ${
+                    isActive
+                      ? 'bg-primary text-primary-foreground'
+                      : 'text-sidebar-foreground hover:bg-background/10'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  <span>{item.label}</span>
+                </Link>
+              );
+            })}
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="mt-auto flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-sidebar-foreground hover:bg-background/10"
             >
-              <Icon className="w-5 h-5" /> <span>{item.label}</span>
-            </Link>
-          );
-        })}
-      </nav>
-
-      <div className="p-4 border-t border-border">
-        <div className="flex items-center gap-3 p-2 hover:bg-background rounded-lg cursor-pointer transition-colors group">
-          <div className="w-10 h-10 rounded-full bg-muted overflow-hidden flex items-center justify-center shrink-0 border border-border group-hover:border-primary transition-colors">
-            {profile ? (
-              <img
-                src={`https://api.dicebear.com/7.x/notionists/svg?seed=${encodeURIComponent(profile.full_name || 'Mealithic User')}`}
-                alt="User Avatar"
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <div className="w-full h-full bg-primary/10 animate-pulse" />
-            )}
-          </div>
-          <div className="overflow-hidden">
-            {profile ? (
-              <>
-                <div className="font-semibold text-sm truncate text-foreground">{profile.full_name}</div>
-                <div className="text-xs text-foreground/80 truncate">{profile.email}</div>
-              </>
-            ) : (
-              <div className="space-y-1.5">
-                <div className="w-20 h-3.5 bg-primary/10 rounded animate-pulse" />
-                <div className="w-16 h-2.5 bg-primary/10 rounded animate-pulse" />
-              </div>
-            )}
-          </div>
+              <LogOut className="w-4 h-4" />
+              <span>Sign out</span>
+            </button>
+          </nav>
         </div>
-      </div>
-    </aside>
+      )}
+
+      {/* Desktop sidebar */}
+      <aside className="w-55 bg-sidebar border-r border-border hidden md:flex flex-col fixed h-full z-20">
+        <div className="p-6 flex items-center gap-2">
+          <Link href="/dashboard">
+            <Image src={Logo} alt="Mealithic" width={170} />
+          </Link>
+        </div>
+
+        <nav className="flex-1 px-4 space-y-1">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = activePage === item.id;
+            return (
+              <Link
+                key={item.id}
+                href={item.href}
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                  isActive
+                    ? 'bg-primary text-primary-foreground'
+                    : 'text-sidebar-foreground hover:bg-background/10'
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div className="p-4 border-t border-border space-y-2">
+          <div className="flex items-center gap-3 p-2">
+            <div className="w-9 h-9 rounded-full bg-muted flex items-center justify-center shrink-0 text-xs font-bold text-foreground">
+              {initials}
+            </div>
+            <div className="overflow-hidden">
+              <div className="font-semibold text-sm truncate text-sidebar-foreground">
+                {profile?.full_name || 'Account'}
+              </div>
+              <div className="text-xs text-sidebar-foreground/70 truncate">
+                {profile?.email || ''}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-sidebar-foreground/80 hover:bg-background/10"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            Sign out
+          </button>
+        </div>
+      </aside>
+    </>
   );
 }

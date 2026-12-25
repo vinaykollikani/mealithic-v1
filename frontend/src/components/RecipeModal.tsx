@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { getRecipe } from '../services/api';
 
 interface RecipeData {
@@ -18,6 +18,7 @@ interface RecipeData {
     carbs: number;
     fat: number;
     fiber?: number;
+    added_sugar?: number | null;
     sodium?: number;
   };
 }
@@ -34,26 +35,42 @@ export default function RecipeModal({ isOpen, onClose, mealId, mealName }: Recip
   const [error, setError] = useState<string | null>(null);
   const [recipe, setRecipe] = useState<RecipeData | null>(null);
 
-  useEffect(() => {
-    if (isOpen && mealId) {
-      fetchRecipe();
-    }
-  }, [isOpen, mealId]);
-
-  const fetchRecipe = async () => {
+  const fetchRecipe = useCallback(async () => {
     if (!mealId) return;
     setLoading(true);
     setError(null);
     try {
       const data = await getRecipe(mealId);
-      setRecipe(data);
-    } catch (err: any) {
-      console.error('Failed to fetch recipe:', err);
-      setError(err.message || 'Failed to load recipe. Please try again.');
+      setRecipe(data as RecipeData);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to load recipe. Please try again.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [mealId]);
+
+  useEffect(() => {
+    if (!isOpen || !mealId) return;
+    let active = true;
+    getRecipe(mealId)
+      .then((data) => {
+        if (active) {
+          setRecipe(data as RecipeData);
+          setError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : 'Failed to load recipe. Please try again.');
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOpen, mealId]);
 
   if (!isOpen) return null;
 
@@ -133,16 +150,17 @@ export default function RecipeModal({ isOpen, onClose, mealId, mealName }: Recip
               </section>
 
               {/* Nutrition Bar */}
-              <div className="grid grid-cols-4 gap-2 bg-gray-50 rounded-2xl p-3 border border-gray-100">
+              <div className="grid grid-cols-5 gap-2 bg-gray-50 rounded-2xl p-3 border border-gray-100">
                 {[
-                  { label: 'Calories', val: recipe.nutrition.calories, unit: 'kcal' },
-                  { label: 'Protein', val: recipe.nutrition.protein, unit: 'g' },
-                  { label: 'Carbs', val: recipe.nutrition.carbs, unit: 'g' },
-                  { label: 'Fat', val: recipe.nutrition.fat, unit: 'g' },
+                  { label: 'Calories', val: `${recipe.nutrition.calories} kcal` },
+                  { label: 'Protein', val: `${recipe.nutrition.protein} g` },
+                  { label: 'Carbs', val: `${recipe.nutrition.carbs} g` },
+                  { label: 'Fat', val: `${recipe.nutrition.fat} g` },
+                  { label: 'Added Sugar', val: recipe.nutrition.added_sugar == null ? 'unknown' : `${recipe.nutrition.added_sugar} g` },
                 ].map((n) => (
                   <div key={n.label} className="text-center">
                     <p className="text-[10px] text-gray-400 font-bold uppercase tracking-tighter">{n.label}</p>
-                    <p className="text-sm font-bold text-gray-800">{n.val}<span className="text-[10px] ml-0.5">{n.unit}</span></p>
+                    <p className="text-sm font-bold text-gray-800">{n.val}</p>
                   </div>
                 ))}
               </div>
@@ -190,12 +208,12 @@ export default function RecipeModal({ isOpen, onClose, mealId, mealName }: Recip
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
-                    Chef's Notes & Wellness Tips
+                    Chef&apos;s Notes &amp; Wellness Tips
                   </h3>
                   <ul className="space-y-2">
                     {recipe.tips.map((tip, idx) => (
                       <li key={idx} className="text-sm text-blue-700 flex gap-2">
-                        <span className="opacity-50 text-xs mt-0.5">★</span>
+                        <span className="opacity-50 text-xs mt-0.5">•</span>
                         {tip}
                       </li>
                     ))}

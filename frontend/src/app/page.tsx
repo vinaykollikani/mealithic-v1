@@ -26,7 +26,7 @@ export default function LandingPage() {
   return (
     <div className="bg-transparent min-h-screen text-foreground font-sans selection:bg-muted selection:text-primary">
       {/* 1. Navbar */}
-      <nav className="sticky top-0 z-50 w-full bg-card/80 backdrop-blur-md border-b border-border">
+      <nav className="sticky top-0 z-50 w-full bg-white border-b border-border">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center h-16">
             <div className="shrink-0 flex items-center gap-2">
@@ -88,28 +88,19 @@ export default function LandingPage() {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="lg:grid lg:grid-cols-12 lg:gap-16 items-center">
               <div className="lg:col-span-6 text-center lg:text-left">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-muted text-secondary text-sm font-semibold mb-6">
-                  <span className="relative flex h-2 w-2">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-secondary opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
-                  </span>
-                  Platform v2.0 Live
-                </div>
-
                 <h1 className="font-poppins text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-foreground leading-[1.1] mb-6">
-                  AI-Powered{" "}
+                  Evidence-Based{" "}
                   <span className="text-primary">Nutrition Plans</span> Built
                   Around Your Health
                 </h1>
 
                 <p className="text-lg sm:text-xl text-foreground-muted mb-10 max-w-2xl mx-auto lg:mx-0 leading-relaxed">
-                  Personalized diet plans designed precisely for your medical
-                  conditions, lifestyle, and unique nutrition goals.
+                  Personalized 7-day meal plans built from public-domain USDA food data and verified guidelines for Type 2 Diabetes and Hypertension.
                 </p>
 
                 <div className="flex flex-col sm:flex-row gap-4 justify-center lg:justify-start">
                   <Link
-                    href="/onboarding"
+                    href="/signup"
                     className="flex items-center justify-center gap-2 bg-primary hover:bg-primary/90 text-primary-foreground px-8 py-3.5 rounded-full font-semibold transition-all shadow-lg shadow-primary/30"
                   >
                     Get Started <ArrowRight className="h-5 w-5" />
@@ -283,7 +274,7 @@ export default function LandingPage() {
               {[
                 {
                   title: "Medical Rule Engine",
-                  desc: "Our engine rigorously filters all meal suggestions against clinical parameters for 30+ health conditions.",
+                  desc: "Filters meals against guideline-verified limits for Type 2 Diabetes (ADA 2026) and Hypertension (2025 AHA/ACC & DASH).",
                   icon: Stethoscope,
                   color: "text-primary",
                   bg: "bg-muted",
@@ -371,7 +362,7 @@ export default function LandingPage() {
                 {
                   step: "2",
                   title: "Select Medical Conditions",
-                  desc: "Choose from our database of clinically recognized conditions (e.g., Hypertension, CKD, PCOS).",
+                  desc: "Currently supported with published guideline citations: Type 2 Diabetes and Hypertension. A clinical safety screen pauses automated planning when specialist care is needed.",
                 },
                 {
                   step: "3",
@@ -502,9 +493,12 @@ export default function LandingPage() {
               Stop guessing what works for your body. Let our clinical
               intelligence map out your perfect diet today.
             </p>
-            <button className="bg-accent text-primary hover:bg-accent/90 px-10 py-4 rounded-full font-bold text-lg transition-transform hover:scale-105 shadow-xl">
+            <Link
+              href="/signup"
+              className="inline-block bg-accent text-primary hover:bg-accent/90 px-10 py-4 rounded-full font-bold text-lg transition-transform hover:scale-105 shadow-xl"
+            >
               Get Started for Free
-            </button>
+            </Link>
           </div>
         </section>
       </main>

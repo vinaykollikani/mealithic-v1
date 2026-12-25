@@ -1,69 +1,88 @@
-"use client";
+'use client';
 
-import React, { useEffect, useState } from "react";
-import { AlertCircle, Check, Clock, Loader } from "lucide-react";
-import Sidebar from "@/components/Sidebar";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
-import AuthGuard from "@/components/AuthGuard";
-import { 
-  getTemporaryConditions as listTempConditions, 
-  activateTemporaryCondition, 
-  getActiveTemporaryConditions, 
+import React, { useEffect, useState } from 'react';
+import { AlertCircle, Check, Clock, Loader2 } from 'lucide-react';
+import Sidebar from '@/components/Sidebar';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/dialog';
+import AuthGuard from '@/components/AuthGuard';
+import {
+  getTemporaryConditions,
+  getActiveTemporaryConditions,
+  activateTemporaryCondition,
   deactivateTemporaryCondition,
-} from "@/services/api";
-
-interface Preview {
-  condition_id: number;
-  duration_days: number;
-  rules_applied: any;
-  preferred_foods: string;
-  avoid_foods: string;
-  message: string;
-}
+  ActiveTemporaryCondition,
+  TemporaryConditionItem,
+  TemporaryPreviewResponse,
+} from '@/services/api';
 
 export default function TemporaryConditionsPage() {
-  const [conditions, setConditions] = useState<any[]>([]);
-  const [activeConditions, setActiveConditions] = useState<any[]>([]);
+  const [conditions, setConditions] = useState<TemporaryConditionItem[]>([]);
+  const [activeConditions, setActiveConditions] = useState<ActiveTemporaryCondition[]>([]);
   const [loading, setLoading] = useState(true);
   const [activating, setActivating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [showPreview, setShowPreview] = useState(false);
-  const [preview, setPreview] = useState<Preview | null>(null);
+  const [preview, setPreview] = useState<TemporaryPreviewResponse['preview'] | null>(null);
   const [selectedConditionId, setSelectedConditionId] = useState<number | null>(null);
-
-  useEffect(() => {
-    loadConditions();
-  }, []);
 
   const loadConditions = async () => {
     try {
       setLoading(true);
-      const listRes = await listTempConditions();
-      setConditions(listRes.data || []);
-      
-      const activeRes = await getActiveTemporaryConditions();
-      setActiveConditions(activeRes.data || []);
-    } catch (err) {
-      console.error("Failed to load conditions:", err);
+      setError(null);
+      const [list, active] = await Promise.all([
+        getTemporaryConditions(),
+        getActiveTemporaryConditions(),
+      ]);
+      setConditions(Array.isArray(list) ? list : []);
+      setActiveConditions(Array.isArray(active) ? active : []);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to load temporary conditions');
     } finally {
       setLoading(false);
     }
   };
 
+  useEffect(() => {
+    let active = true;
+    Promise.all([getTemporaryConditions(), getActiveTemporaryConditions()])
+      .then(([list, activeRows]) => {
+        if (!active) return;
+        setConditions(Array.isArray(list) ? list : []);
+        setActiveConditions(Array.isArray(activeRows) ? activeRows : []);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : 'Failed to load temporary conditions');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const handleActivateClick = async (conditionId: number) => {
     try {
       setActivating(true);
-      // First call: get preview (confirmed: false)
-      const response = await activateTemporaryCondition(conditionId, 7);
-      
-      if (response.data?.requires_confirmation) {
-        setPreview(response.data.preview);
+      setError(null);
+      const response = await activateTemporaryCondition({ condition_id: conditionId, confirmed: false });
+      if (response.requires_confirmation && response.preview) {
+        setPreview(response.preview);
         setSelectedConditionId(conditionId);
         setShowPreview(true);
       }
-    } catch (err) {
-      console.error("Failed to get preview:", err);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to preview temporary condition');
     } finally {
       setActivating(false);
     }
@@ -71,243 +90,139 @@ export default function TemporaryConditionsPage() {
 
   const handleConfirmActivation = async () => {
     if (!selectedConditionId) return;
-    
     try {
       setActivating(true);
-      const response = await activateTemporaryCondition({
+      setError(null);
+      await activateTemporaryCondition({
         condition_id: selectedConditionId,
-        duration_days: preview?.duration_days ?? 7,
+        duration_days: preview?.duration_days ?? 3,
         confirmed: true,
       });
-      
-      if (response.data?.success) {
-        setShowPreview(false);
-        setPreview(null);
-        setSelectedConditionId(null);
-        await loadConditions();
-      }
-    } catch (err) {
-      console.error("Failed to activate condition:", err);
+      setShowPreview(false);
+      setPreview(null);
+      setSelectedConditionId(null);
+      await loadConditions();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to activate temporary condition');
     } finally {
       setActivating(false);
     }
   };
 
-  const handleDeactivate = async (id: string) => {
+  const handleDeactivate = async (id: number) => {
     try {
-      await deactivateTemporaryCondition(parseInt(id));
+      setError(null);
+      await deactivateTemporaryCondition(id);
       await loadConditions();
-    } catch (err) {
-      console.error("Failed to deactivate:", err);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to deactivate temporary condition');
     }
   };
 
-  const isConditionActive = (id: number) => 
-    activeConditions.some(ac => ac.condition_id === id);
-
-  if (loading) {
-    return (
-      <AuthGuard>
-        <div className="min-h-screen bg-transparent flex">
-          <Sidebar activePage="temporary-conditions" />
-          <div className="flex-1 p-6 flex items-center justify-center">
-            <Loader className="w-8 h-8 text-primary animate-spin" />
-          </div>
-        </div>
-      </AuthGuard>
-    );
-  }
+  const isConditionActive = (id: number) => activeConditions.some(ac => ac.condition_id === id);
 
   return (
     <AuthGuard>
-      <div className="min-h-screen bg-transparent flex font-sans text-foreground">
+      <div className="min-h-screen bg-background flex font-sans text-foreground">
         <Sidebar activePage="temporary-conditions" />
-        
-        <main className="flex-1 md:ml-[220px] p-6 lg:p-10">
-          <div className="max-w-4xl mx-auto">
-            
-            {/* Header */}
-            <div className="mb-8">
-              <h1 className="text-3xl font-bold font-poppins text-foreground mb-2">
-                Recovery Mode
-              </h1>
-              <p className="text-foreground-muted">
-                Temporarily adjust your meal plan for acute conditions
+
+        <main className="flex-1 md:ml-55 pt-20 md:pt-8 p-6 lg:p-10">
+          <div className="max-w-3xl mx-auto space-y-6">
+            <div>
+              <h1 className="text-2xl font-bold mb-1">Temporary Conditions</h1>
+              <p className="text-sm text-foreground/60">
+                Only temporary conditions with verified published dietary guidelines are enabled.
               </p>
             </div>
 
-            {/* Active Conditions */}
-            {activeConditions.length > 0 && (
-              <Card className="mb-8 border-border bg-card">
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-secondary">
-                    <Check className="w-5 h-5" />
-                    Active Recovery Modes
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  {activeConditions.map((cond) => (
-                    <div key={cond.id} className="flex items-center justify-between p-4 bg-card rounded-lg border border-border">
-                      <div>
-                        <h3 className="font-semibold text-foreground">{cond.conditions?.name}</h3>
-                        <p className="text-sm text-foreground-muted flex items-center gap-1 mt-1">
-                          <Clock className="w-4 h-4" />
-                          Expires: {new Date(cond.expires_at).toLocaleDateString()}
-                        </p>
-                      </div>
-                      <Button
-                        variant="outline"
-                        className="border-red-200 text-red-600 hover:bg-card hover:text-red-700"
-                        onClick={() => handleDeactivate(cond.id)}
-                      >
-                        Deactivate
-                      </Button>
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
+            {error && (
+              <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">{error}</div>
             )}
 
-            {/* Available Conditions */}
-            <div>
-              <h2 className="text-xl font-semibold text-foreground mb-4">Available Recovery Modes</h2>
-              <div className="space-y-3">
-                {conditions.map((cond) => (
-                  <Card key={cond.condition_id} className="border-border hover:shadow-md transition-shadow">
-                    <CardContent className="p-5">
-                      <div className="flex items-start justify-between">
-                        <div className="flex-1">
-                          <h3 className="font-semibold text-foreground text-lg">
-                            {cond.name}
-                          </h3>
-                          <p className="text-sm text-foreground-muted mt-1">
-                            {cond.description}
-                          </p>
-                          {cond.temporary_conditions?.[0]?.duration_days && (
-                            <p className="text-sm text-foreground-muted mt-2 flex items-center gap-1">
-                              <Clock className="w-4 h-4" />
-                              Default duration: {cond.temporary_conditions[0].duration_days} days
+            {loading ? (
+              <div className="flex justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
+            ) : (
+              <>
+                {activeConditions.length > 0 && (
+                  <Card className="border-border">
+                    <CardHeader>
+                      <CardTitle className="flex items-center gap-2 text-base">
+                        <Check className="w-4 h-4" /> Active
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      {activeConditions.map(cond => (
+                        <div key={cond.id} className="flex items-center justify-between p-4 rounded-lg border border-border">
+                          <div>
+                            <h3 className="font-semibold">{cond.conditions?.name}</h3>
+                            <p className="text-xs text-foreground/60 flex items-center gap-1 mt-1">
+                              <Clock className="w-3.5 h-3.5" />
+                              Expires: {new Date(cond.expires_at).toLocaleDateString()}
                             </p>
-                          )}
+                          </div>
+                          <Button variant="outline" onClick={() => handleDeactivate(cond.id)}>
+                            Remove
+                          </Button>
                         </div>
-                        <Button
-                          onClick={() => handleActivateClick(cond.condition_id)}
-                          disabled={
-                            isConditionActive(cond.condition_id) || 
-                            activating
-                          }
-                          className="ml-4 bg-primary hover:bg-primary text-white"
-                        >
-                          {isConditionActive(cond.condition_id) ? "Active" : "Activate"}
-                        </Button>
+                      ))}
+                    </CardContent>
+                  </Card>
+                )}
+
+                {conditions.length === 0 ? (
+                  <Card className="border-border">
+                    <CardContent className="p-6 flex gap-3 items-start">
+                      <AlertCircle className="w-5 h-5 text-foreground/50 shrink-0 mt-0.5" />
+                      <div className="text-sm text-foreground/70">
+                        <p className="font-medium text-foreground mb-1">No temporary conditions currently enabled</p>
+                        <p>
+                          Short-term illness modes (diarrhea, constipation, fever, cold/flu, food poisoning, dehydration)
+                          are hidden until their rules are backed by published clinical guidelines.
+                        </p>
                       </div>
                     </CardContent>
                   </Card>
-                ))}
-              </div>
-            </div>
-
-            {/* Info Box */}
-            <Card className="mt-8 border-amber-200 bg-amber-50">
-              <CardContent className="p-5 flex gap-4">
-                <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-                <div className="text-sm text-amber-900">
-                  <p className="font-semibold mb-1">Important:</p>
-                  <p>
-                    Recovery modes temporarily override your permanent medical diet rules. 
-                    Use only for acute conditions. Once expired, your normal meal plan will resume automatically.
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
+                ) : (
+                  <div className="space-y-3">
+                    {conditions.map(cond => (
+                      <Card key={cond.condition_id} className="border-border">
+                        <CardContent className="p-5 flex items-start justify-between gap-4">
+                          <div>
+                            <h3 className="font-semibold text-base">{cond.name}</h3>
+                            <p className="text-sm text-foreground/60 mt-1">{cond.description}</p>
+                          </div>
+                          <Button
+                            onClick={() => handleActivateClick(cond.condition_id)}
+                            disabled={isConditionActive(cond.condition_id) || activating}
+                          >
+                            {isConditionActive(cond.condition_id) ? 'Active' : 'Activate'}
+                          </Button>
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
           </div>
         </main>
 
-        {/* Confirmation Dialog remains global or relative to main */}
         {preview && (
           <Dialog open={showPreview} onOpenChange={setShowPreview}>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Confirm Recovery Mode Activation</DialogTitle>
-                <DialogDescription>
-                  Please review the dietary adjustments that will be applied
-                </DialogDescription>
+                <DialogTitle>Confirm Temporary Adjustment</DialogTitle>
+                <DialogDescription>{preview.message}</DialogDescription>
               </DialogHeader>
-              
-              <div className="space-y-4 py-4">
-                {/* Warning */}
-                <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg flex gap-3">
-                  <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-                  <p className="text-sm text-amber-900">
-                    {preview.message}
-                  </p>
-                </div>
-
-                {/* Duration */}
-                <div className="p-3 bg-card border border-border rounded-lg">
-                  <p className="text-sm font-semibold text-foreground mb-1">Duration</p>
-                  <p className="text-sm text-foreground">
-                    This recovery mode will last for <strong>{preview.duration_days} days</strong>
-                  </p>
-                </div>
-
-                {/* Rules Applied */}
-                {preview.rules_applied && Object.keys(preview.rules_applied).length > 0 && (
-                  <div className="p-3 bg-transparent border border-border rounded-lg">
-                    <p className="text-sm font-semibold text-foreground mb-2">Dietary Rules Applied</p>
-                    <ul className="text-sm text-foreground-muted space-y-1">
-                      {Object.entries(preview.rules_applied).map(([key, value]) => (
-                        <li key={key} className="flex items-center gap-2">
-                          <span className="text-primary">•</span>
-                          <span>{key}: {String(value)}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {/* Preferred Foods */}
-                {preview.preferred_foods && (
-                  <div className="p-3 bg-card border border-border rounded-lg">
-                    <p className="text-sm font-semibold text-primary mb-2">Preferred Foods</p>
-                    <p className="text-sm text-primary">
-                      {preview.preferred_foods}
-                    </p>
-                  </div>
-                )}
-
-                {/* Foods to Avoid */}
-                {preview.avoid_foods && (
-                  <div className="p-3 bg-card border border-red-200 rounded-lg">
-                    <p className="text-sm font-semibold text-red-900 mb-2">Foods to Avoid</p>
-                    <p className="text-sm text-red-800">
-                      {preview.avoid_foods}
-                    </p>
-                  </div>
-                )}
+              <div className="text-sm space-y-2 py-2">
+                <p>Duration: <strong>{preview.duration_days} days</strong></p>
+                {preview.preferred_foods && <p>Preferred: {preview.preferred_foods}</p>}
+                {preview.avoid_foods && <p>Avoid: {preview.avoid_foods}</p>}
               </div>
-
               <DialogFooter>
-                <Button
-                  variant="outline"
-                  onClick={() => setShowPreview(false)}
-                  disabled={activating}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  onClick={handleConfirmActivation}
-                  disabled={activating}
-                  className="bg-primary hover:bg-primary"
-                >
-                  {activating ? (
-                    <>
-                      <Loader className="w-4 h-4 mr-2 animate-spin" />
-                      Activating...
-                    </>
-                  ) : (
-                    "Confirm Activation"
-                  )}
+                <Button variant="outline" onClick={() => setShowPreview(false)}>Cancel</Button>
+                <Button onClick={handleConfirmActivation} disabled={activating}>
+                  {activating ? 'Activating…' : 'Confirm'}
                 </Button>
               </DialogFooter>
             </DialogContent>

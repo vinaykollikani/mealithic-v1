@@ -3,10 +3,10 @@
 // frontend/src/app/meal-plan/page.tsx — UI REDESIGN (all logic unchanged)
 // Wellness theme: white cards, sage-green accents, clean macros grid.
 
-import React, { useState, useCallback, useEffect } from "react";
+import React, { useState, useCallback, useEffect, useMemo } from "react";
 import {
-  RotateCw, X, Check, AlertCircle, Sparkles,
-  Clock, ChefHat, Loader2, ArrowRight,
+  RotateCw, X, Check, AlertCircle,
+  Clock, ChefHat, Loader2,
 } from "lucide-react";
 import Sidebar from "@/components/Sidebar";
 import AuthGuard from "@/components/AuthGuard";
@@ -14,22 +14,29 @@ import EmptyState from "@/components/EmptyState";
 import { MealCardPremium } from "@/components/MealCardPremium";
 import { generateRecipe, getSwapOptions, confirmSwap, logMeal } from "@/services/api";
 import { useUser } from "@/context/UserContext";
-import { useMealPlan } from "@/hooks/useMealPlan";
+import { useMealPlan, type FoodPortion } from "@/hooks/useMealPlan";
 import { formatMeal } from "@/lib/mealFormatter";
 
-// ─── Types (unchanged) ────────────────────────────────────────────────────────
+// ─── Types ────────────────────────────────────────────────────────────────────
 interface MealItem {
   meal_id: number; item_id: number; plan_id: number; name: string;
   items: string[]; meal_type: string;
+  food_portions?: FoodPortion[];
+  is_extra_slot?: boolean;
   total_calories: number; total_protein: number; total_carbs: number;
   total_fat: number; total_fiber?: number; cuisine?: string; insight?: string;
 }
 interface DailyMeals  { [day: string]: MealItem[]; }
 interface DailyTotals { calories: number; protein: number; carbs: number; fat: number; calorieTarget: number; }
-interface RecipeData  {
-  name: string; items: string[]; ingredients: string[]; steps: string[];
-  health_explanation: string;
-  nutrition: { calories: number; protein: number; carbs: number; fat: number };
+interface RecipeData {
+  title?: string;
+  name?: string;
+  items?: string[];
+  ingredients: string[];
+  steps: string[];
+  why_this_works?: string;
+  health_explanation?: string;
+  nutrition: { calories: number; protein: number; carbs: number; fat: number; added_sugar?: number | null };
 }
 interface SwapOption  {
   new_meal_id: number; name: string; items: string[];
@@ -96,13 +103,12 @@ function MealCardSkeleton() {
   );
 }
 
-// ─── Meal card (Redesigned Premium Version) ──────────────────────────────────
+// ─── Meal card ────────────────────────────────────────────────────────────────
 function MealCard({ meal, isLogged, onLog, onRecipe, onSwap, logging }: {
   meal: MealItem; isLogged: boolean;
   onLog: (m: MealItem) => void; onRecipe: (m: MealItem) => void; onSwap: (m: MealItem) => void;
   logging: boolean;
 }) {
-  // Convert to formatted meal using the mealFormatter utility
   const formattedMeal = formatMeal({
     meal_name: meal.name,
     meal_type: meal.meal_type,
@@ -118,7 +124,7 @@ function MealCard({ meal, isLogged, onLog, onRecipe, onSwap, logging }: {
   });
 
   return (
-    <div className={`${isLogged ? "opacity-75" : ""}`}>
+    <div className={`${isLogged ? "opacity-75" : ""} space-y-1.5`}>
       <MealCardPremium
         meal={formattedMeal}
         mealType={meal.meal_type}
@@ -127,8 +133,35 @@ function MealCard({ meal, isLogged, onLog, onRecipe, onSwap, logging }: {
         onRecipe={() => onRecipe(meal)}
         onSwap={() => onSwap(meal)}
         logging={logging}
-          showLogButton={false}
+        showLogButton={true}
       />
+      {((meal.food_portions && meal.food_portions.length > 0) || meal.is_extra_slot) && (
+        <div className="bg-white border border-gray-100 rounded-xl px-4 py-2.5 text-xs text-gray-600">
+          <div className="flex items-center justify-between mb-1">
+            <span className="font-semibold text-gray-700">Scaled portions</span>
+            {meal.is_extra_slot && (
+              <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold text-[10px]">
+                Added to meet target
+              </span>
+            )}
+          </div>
+          {meal.food_portions && meal.food_portions.length > 0 && (
+            <ul className="space-y-0.5">
+              {meal.food_portions.map((p, idx) => (
+                <li key={`${p.food_id}-${idx}`} className="flex justify-between gap-3">
+                  <span className="truncate">
+                    {p.name}
+                    {(p as FoodPortion & { prep_state?: string }).prep_state && (
+                      <span className="text-gray-400"> ({(p as FoodPortion & { prep_state?: string }).prep_state})</span>
+                    )}
+                  </span>
+                  <span className="font-mono text-gray-800 shrink-0">{p.grams} g</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -165,13 +198,13 @@ function DailySummary({ totals }: { totals: DailyTotals }) {
 function RecipeDialog({ recipe, loading, onClose }: { recipe: RecipeData|null; loading: boolean; onClose: () => void }) {
   if (!loading && !recipe) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/30 backdrop-blur-sm"
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/40"
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="bg-white w-full max-w-lg rounded-2xl border border-gray-100 shadow-2xl max-h-[85vh] overflow-hidden flex flex-col">
         <div className="flex items-center justify-between p-5 border-b border-gray-100">
           <div className="flex items-center gap-2">
             <ChefHat className="w-5 h-5 text-emerald-600" />
-            <h2 className="font-bold text-gray-800 text-base">{loading ? "Generating recipe…" : recipe?.name || "Recipe"}</h2>
+            <h2 className="font-bold text-gray-800 text-base">{loading ? "Generating recipe…" : recipe?.title || recipe?.name || "Recipe"}</h2>
           </div>
           <button onClick={onClose} className="p-1.5 rounded-xl hover:bg-gray-100 transition-colors">
             <X className="w-4 h-4 text-gray-400" />
@@ -184,16 +217,17 @@ function RecipeDialog({ recipe, loading, onClose }: { recipe: RecipeData|null; l
         ) : recipe ? (
           <div className="flex-1 overflow-y-auto p-5 space-y-5">
             {/* Nutrition grid */}
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-5 gap-2">
               {[
-                { label: "Calories", val: recipe.nutrition?.calories ?? 0, unit: "kcal", cls: "bg-emerald-50 text-emerald-700" },
-                { label: "Protein",  val: recipe.nutrition?.protein  ?? 0, unit: "g",    cls: "bg-blue-50 text-blue-700"       },
-                { label: "Carbs",    val: recipe.nutrition?.carbs    ?? 0, unit: "g",    cls: "bg-amber-50 text-amber-700"     },
-                { label: "Fat",      val: recipe.nutrition?.fat      ?? 0, unit: "g",    cls: "bg-orange-50 text-orange-600"   },
+                { label: "Calories", val: `${Math.round(recipe.nutrition?.calories ?? 0)} kcal`, cls: "bg-emerald-50 text-emerald-700" },
+                { label: "Protein",  val: `${Math.round(recipe.nutrition?.protein  ?? 0)} g`,    cls: "bg-blue-50 text-blue-700"       },
+                { label: "Carbs",    val: `${Math.round(recipe.nutrition?.carbs    ?? 0)} g`,    cls: "bg-amber-50 text-amber-700"     },
+                { label: "Fat",      val: `${Math.round(recipe.nutrition?.fat      ?? 0)} g`,    cls: "bg-orange-50 text-orange-600"   },
+                { label: "Added Sugar", val: recipe.nutrition?.added_sugar == null ? "unknown" : `${recipe.nutrition.added_sugar} g`, cls: "bg-gray-50 text-gray-700" },
               ].map(n => (
                 <div key={n.label} className={`rounded-xl p-2.5 text-center ${n.cls}`}>
                   <p className="text-[9px] font-bold uppercase tracking-wider opacity-70">{n.label}</p>
-                  <p className="text-sm font-bold">{Math.round(n.val)}{n.unit}</p>
+                  <p className="text-sm font-bold">{n.val}</p>
                 </div>
               ))}
             </div>
@@ -223,10 +257,10 @@ function RecipeDialog({ recipe, loading, onClose }: { recipe: RecipeData|null; l
                 ))}
               </ol>
             </div>
-            {recipe.health_explanation && (
+            {(recipe.why_this_works || recipe.health_explanation) && (
               <div className="bg-emerald-50 rounded-xl p-4">
-                <p className="text-xs font-bold uppercase tracking-widest text-emerald-600 mb-1">Health note</p>
-                <p className="text-sm text-gray-700">{recipe.health_explanation}</p>
+                <p className="text-xs font-bold uppercase tracking-widest text-emerald-600 mb-1">Why this works</p>
+                <p className="text-sm text-gray-700">{recipe.why_this_works || recipe.health_explanation}</p>
               </div>
             )}
           </div>
@@ -244,7 +278,7 @@ function SwapDialog({ swapTarget, swapOptions, loading, onConfirm, onClose }: {
 }) {
   if (!swapTarget && !loading) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/30 backdrop-blur-sm"
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/40"
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="bg-white w-full max-w-md rounded-2xl border border-gray-100 shadow-2xl max-h-[80vh] overflow-hidden flex flex-col">
         <div className="flex items-center justify-between p-5 border-b border-gray-100">
@@ -293,69 +327,102 @@ export default function MealPlanPage() {
   const { weeklyPlan, loggedMeals: loggedMealsResponse, isLoading, planError, hasMealPlan, isGenerating, generationError, generatePlan } = useMealPlan();
 
   const [activeTab, setActiveTab]           = useState<string>("Mon");
-  const [activeMeals, setActiveMeals]       = useState<DailyMeals>(emptyDays());
+  const [swappedMeals, setSwappedMeals]     = useState<Record<number, SwapOption>>({});
+  const [localLoggedIds, setLocalLoggedIds] = useState<Set<number>>(new Set());
   const [swapOptions, setSwapOptions]       = useState<SwapOption[]>([]);
   const [swapTarget, setSwapTarget]         = useState<MealItem|null>(null);
   const [recipe, setRecipe]                 = useState<RecipeData|null>(null);
-  const [loggedMeals, setLoggedMeals]       = useState<Set<number>>(new Set());
   const [loggingId, setLoggingId]           = useState<number|null>(null);
-  const [dailyTotals, setDailyTotals]       = useState<DailyTotals>({ calories:0, protein:0, carbs:0, fat:0, calorieTarget:2000 });
   const [isLoadingSwaps, setIsLoadingSwaps] = useState(false);
   const [isLoadingRecipe, setIsLoadingRecipe] = useState(false);
   const [toast, setToast]                   = useState<{ message: string; type: "success"|"error" }|null>(null);
 
   const showToast = useCallback((message: string, type: "success"|"error") => setToast({ message, type }), []);
 
-  // ── Rebuild meal grid (logic unchanged) ───────────────────────────────────
-  useEffect(() => {
+  const activeMeals = useMemo<DailyMeals>(() => {
     const grouped = emptyDays();
     if (weeklyPlan?.meal_plan_items?.length) {
-      weeklyPlan.meal_plan_items.forEach((item: any) => {
+      weeklyPlan.meal_plan_items.forEach((item) => {
         const dayKey = DAY_ABBR[(item.day_number - 1) % 7] || "Mon";
         const m = item.meals || {};
-        grouped[dayKey].push({
-          meal_id: m.meal_id, item_id: item.item_id, plan_id: item.plan_id,
-          name: m.name || "",
-          items: Array.isArray(m.item_names) ? m.item_names.map((i: any) => typeof i === "string" ? i : String(i)) : ensureArray(m.name),
-          meal_type: item.meal_type || m.meal_type || "meal",
-          total_calories: m.total_calories ?? 0, total_protein: m.total_protein ?? 0,
-          total_carbs: m.total_carbs ?? m.carbs ?? 0, total_fat: m.total_fat ?? 0,
-          total_fiber: m.total_fiber ?? 0, cuisine: m.cuisine || "", insight: m.insight || "",
-        });
+        const swapped = swappedMeals[item.item_id];
+        if (swapped) {
+          grouped[dayKey].push({
+            meal_id: swapped.new_meal_id, item_id: item.item_id, plan_id: item.plan_id,
+            name: swapped.name,
+            items: ensureArray(swapped.items || swapped.name),
+            meal_type: item.meal_type || m.meal_type || "meal",
+            total_calories: swapped.total_calories, total_protein: swapped.total_protein,
+            total_carbs: swapped.total_carbs, total_fat: swapped.total_fat,
+            total_fiber: m.total_fiber ?? 0, cuisine: m.cuisine || "", insight: "",
+          });
+        } else {
+          const portions = Array.isArray(item.food_portions) && item.food_portions.length > 0
+            ? item.food_portions
+            : undefined;
+          const sum = portions
+            ? portions.reduce(
+                (acc, p) => ({
+                  cal: acc.cal + Number(p.calories || 0),
+                  pro: acc.pro + Number(p.protein_g || 0),
+                  carb: acc.carb + Number(p.carbs_g || 0),
+                  fat: acc.fat + Number(p.fat_g || 0),
+                  fib: acc.fib + Number(p.fiber_g || 0),
+                }),
+                { cal: 0, pro: 0, carb: 0, fat: 0, fib: 0 }
+              )
+            : null;
+          grouped[dayKey].push({
+            meal_id: m.meal_id ?? item.meal_id, item_id: item.item_id, plan_id: item.plan_id,
+            name: m.name || "",
+            items: portions
+              ? portions.map((p) => p.name)
+              : Array.isArray(m.item_names)
+                ? m.item_names.map((i) => typeof i === "string" ? i : String(i))
+                : ensureArray(m.name),
+            meal_type: item.meal_type || m.meal_type || "meal",
+            food_portions: portions,
+            is_extra_slot: Boolean(item.is_extra_slot),
+            total_calories: sum ? Math.round(sum.cal) : (m.total_calories ?? 0),
+            total_protein: sum ? Math.round(sum.pro * 10) / 10 : (m.total_protein ?? 0),
+            total_carbs: sum ? Math.round(sum.carb * 10) / 10 : (m.total_carbs ?? m.carbs ?? 0),
+            total_fat: sum ? Math.round(sum.fat * 10) / 10 : (m.total_fat ?? 0),
+            total_fiber: sum ? Math.round(sum.fib * 10) / 10 : (m.total_fiber ?? 0),
+            cuisine: m.cuisine || "", insight: m.insight || "",
+          });
+        }
       });
       DAY_ABBR.forEach(day => {
         grouped[day].sort((a, b) => (MEAL_ORDER[a.meal_type] ?? 99) - (MEAL_ORDER[b.meal_type] ?? 99));
       });
     }
-    setActiveMeals(grouped);
-    if (loggedMealsResponse?.logs?.length) {
-      setLoggedMeals(new Set(loggedMealsResponse.logs.map((m: any) => m.meal_id as number)));
-    } else {
-      setLoggedMeals(new Set());
-    }
-  }, [weeklyPlan, loggedMealsResponse]);
+    return grouped;
+  }, [weeklyPlan, swappedMeals]);
 
-  useEffect(() => {
+  const loggedMeals = useMemo<Set<number>>(() => {
+    const ids = new Set<number>(localLoggedIds);
+    if (loggedMealsResponse?.logs?.length) {
+      loggedMealsResponse.logs.forEach((m) => ids.add(Number(m.meal_id)));
+    }
+    return ids;
+  }, [loggedMealsResponse, localLoggedIds]);
+
+  const dailyTotals = useMemo<DailyTotals>(() => {
     const meals = activeMeals[activeTab] || [];
     const totals = meals.reduce((acc, m) => ({
       calories: acc.calories + m.total_calories, protein: acc.protein + m.total_protein,
       carbs: acc.carbs + m.total_carbs,           fat: acc.fat + m.total_fat,
-    }), { calories:0, protein:0, carbs:0, fat:0 });
-    setDailyTotals(prev => ({ ...prev, ...totals }));
-  }, [activeMeals, activeTab]);
+    }), { calories: 0, protein: 0, carbs: 0, fat: 0 });
+    const calorieTarget = Number(weeklyPlan?.calorie_target || profile?.calorie_target || 2000);
+    return { ...totals, calorieTarget };
+  }, [activeMeals, activeTab, weeklyPlan, profile]);
 
-  useEffect(() => {
-    const target = weeklyPlan?.calorie_target || (profile as any)?.calorie_target;
-    if (target) setDailyTotals(prev => ({ ...prev, calorieTarget: Number(target) }));
-  }, [weeklyPlan, profile]);
-
-  // ── Handlers (logic unchanged) ────────────────────────────────────────────
   const handleLog = useCallback(async (meal: MealItem) => {
     if (loggedMeals.has(meal.meal_id)) return;
     setLoggingId(meal.meal_id);
     try {
       await logMeal(meal.meal_id);
-      setLoggedMeals(prev => new Set([...prev, meal.meal_id]));
+      setLocalLoggedIds(prev => new Set([...prev, meal.meal_id]));
       showToast("Meal logged!", "success");
     } catch { showToast("Failed to log meal.", "error"); }
     finally   { setLoggingId(null); }
@@ -363,7 +430,7 @@ export default function MealPlanPage() {
 
   const handleRecipe = useCallback(async (meal: MealItem) => {
     setRecipe(null); setIsLoadingRecipe(true);
-    try { const res = await generateRecipe(meal.meal_id); setRecipe(res as any); }
+    try { const res = await generateRecipe(meal.meal_id); setRecipe(res as unknown as RecipeData); }
     catch { showToast("Could not generate recipe.", "error"); }
     finally { setIsLoadingRecipe(false); }
   }, [showToast]);
@@ -378,22 +445,11 @@ export default function MealPlanPage() {
   const handleSwapConfirm = useCallback(async (itemId: number, newMealId: number, newMeal: SwapOption) => {
     try {
       await confirmSwap(itemId, newMealId);
-      setActiveMeals(prev => {
-        const updated = { ...prev };
-        updated[activeTab] = updated[activeTab].map(m =>
-          m.item_id === itemId
-            ? { ...m, meal_id: newMeal.new_meal_id, name: newMeal.name,
-                items: ensureArray(newMeal.items || newMeal.name),
-                total_calories: newMeal.total_calories, total_protein: newMeal.total_protein,
-                total_carbs: newMeal.total_carbs, total_fat: newMeal.total_fat, insight: "" }
-            : m
-        );
-        return updated;
-      });
+      setSwappedMeals(prev => ({ ...prev, [itemId]: newMeal }));
       setSwapTarget(null);
       showToast("Meal swapped!", "success");
     } catch { showToast("Failed to swap meal.", "error"); }
-  }, [activeTab, showToast]);
+  }, [showToast]);
 
   const currentMeals = activeMeals[activeTab] || [];
 
@@ -402,14 +458,14 @@ export default function MealPlanPage() {
       <div className="min-h-screen bg-gray-50 flex font-sans">
         <Sidebar activePage="meal-plan" />
 
-        <main className="flex-1 md:ml-55 p-4 sm:p-6 lg:p-10">
+        <main className="flex-1 min-w-0 md:ml-55 pt-18 p-4 sm:p-6 lg:p-10 md:pt-6">
           <div className="max-w-2xl mx-auto">
 
             {/* ── Header ──────────────────────────────────────────────────── */}
             <header className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h1 className="text-xl font-bold text-gray-800 tracking-tight">Weekly Meal Plan</h1>
-                <p className="text-xs text-gray-400 mt-0.5">Personalised, condition-aware meals for the week.</p>
+                <p className="text-xs text-gray-500 mt-0.5">Demo, not medical advice. Scaled to your profile targets.</p>
               </div>
               {!isLoading && (
                 <button
@@ -435,6 +491,39 @@ export default function MealPlanPage() {
                 </button>
               ))}
             </div>
+
+            {!isLoading && (() => {
+              const dayNum = DAY_ABBR.indexOf(activeTab as typeof DAY_ABBR[number]) + 1;
+              const dayMsgs = Array.isArray(weeklyPlan?.daily_warnings)
+                ? (weeklyPlan.daily_warnings as string[]).filter(w => w.startsWith(`Day ${dayNum}:`))
+                : [];
+              const isUnmet = weeklyPlan?.plan_status === 'needs_attention' || dayMsgs.length > 0;
+              return (
+                <>
+                  {isUnmet && dayMsgs.length > 0 && (
+                    <div className="mb-4 rounded-2xl border border-red-200 bg-red-50 p-4 text-xs text-red-900 space-y-1">
+                      <p className="font-semibold flex items-center gap-1.5">
+                        <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+                        {activeTab} cannot be shown as a normal valid plan
+                      </p>
+                      <p className="text-red-800">
+                        The following target(s) could not be met within realistic portion bounds and guideline limits:
+                      </p>
+                      {dayMsgs.map((msg, i) => <p key={i}>• {msg}</p>)}
+                    </div>
+                  )}
+                  {typeof weeklyPlan?.added_sugar_notice === 'string' && weeklyPlan.added_sugar_notice && (
+                    <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 space-y-1">
+                      <p className="font-semibold flex items-center gap-1.5">
+                        <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                        Unverifiable limit
+                      </p>
+                      <p>{weeklyPlan.added_sugar_notice}</p>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
 
             {/* ── Errors ──────────────────────────────────────────────────── */}
             {planError === "no_plan" && !isLoading ? (

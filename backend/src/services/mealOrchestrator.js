@@ -1,69 +1,17 @@
 'use strict';
 
-const crypto = require('crypto');
-const fs = require('fs');
-const path = require('path');
 const { buildConstraints } = require('./ruleEngineService');
-const { buildMealPlan, normalizeDietStyle } = require('./mealCompositionEngine');
+const { buildMealPlan, insertMeal, normalizeDietStyle, portionGramsForFood } = require('./mealCompositionEngine');
+const { scaleDayToConstraints, computeMealTotalsFromPortions, classifyDayCompliance } = require('./portionScaler');
 const { generateInsightsForPlan } = require('./aiMealService');
 const { supabase } = require('../config/supabase');
 const cache = require('../utils/cache');
-const { generateContentHash } = require('../utils/hashUtils');
 
 function logToFile(msg) {
-  const logPath = path.join(process.cwd(), 'generation_debug.log');
-  const timestamp = new Date().toISOString();
-  fs.appendFileSync(logPath, `[${timestamp}] ${msg}\n`);
+  if (process.env.DEBUG_MEAL_GEN === '1') {
+    console.debug(`[orchestrator] ${msg}`);
+  }
 }
-
-// ─── Emergency fallback meals ─────────────────────────────────────────────────
-
-const EMERGENCY_MEALS = {
-  breakfast: {
-    name: 'Oats & Banana Morning Plate',
-    item_names: ['Oats', 'Banana', 'Milk'],
-    total_calories: 350,
-    total_protein: 12,
-    total_carbs: 55,
-    total_fat: 8,
-    total_fiber: 6,
-    total_sugar: 18,
-    total_sodium: 80,
-  },
-  lunch: {
-    name: 'Dal Tadka & Brown Rice Nourish Bowl',
-    item_names: ['Brown Rice', 'Dal Tadka', 'Mixed Veg Sabzi'],
-    total_calories: 520,
-    total_protein: 18,
-    total_carbs: 72,
-    total_fat: 14,
-    total_fiber: 8,
-    total_sugar: 6,
-    total_sodium: 450,
-  },
-  dinner: {
-    name: 'Paneer Curry & Whole Wheat Comfort Plate',
-    item_names: ['Whole Wheat Roti', 'Paneer Curry', 'Green Salad'],
-    total_calories: 480,
-    total_protein: 22,
-    total_carbs: 50,
-    total_fat: 18,
-    total_fiber: 7,
-    total_sugar: 5,
-    total_sodium: 400,
-  },
-  snack: {
-    name: 'Roasted Chana Energy Snack',
-    item_names: ['Roasted Chana', 'Buttermilk'],
-    total_calories: 180,
-    total_protein: 10,
-    total_carbs: 22,
-    total_fat: 4,
-    total_fiber: 5,
-    total_sugar: 4,
-    total_sodium: 120,
-  },
-};
 
 const MEAL_TYPES_BY_FREQUENCY = {
   2: ['lunch', 'dinner'],
@@ -78,123 +26,6 @@ function getMealTypes(frequency) {
   return MEAL_TYPES_BY_FREQUENCY[value] || MEAL_TYPES_BY_FREQUENCY[3];
 }
 
-function canonicalMealType(mealType) {
-  return String(mealType || '').includes('snack') ? 'snack' : mealType;
-}
-
-// ─── insertEmergencyMeal ──────────────────────────────────────────────────────
-
-/**
- * Insert or fetch emergency meal. NEVER throws. Always returns meal or null.
- *
- * FIX BUG-2: content_hash is now included in the upsert payload.
- * Previously `delete insertPayload.content_hash` stripped it, so the row was
- * stored without a hash and the ON CONFLICT clause never fired → duplicate rows
- * on every retry → unique-constraint 500 errors.
- */
-async function insertEmergencyMeal(mealType, dietStyle) {
-  const base = EMERGENCY_MEALS[canonicalMealType(mealType)] || EMERGENCY_MEALS.lunch;
-  const normalizedDietStyle = normalizeDietStyle(dietStyle);
-
-  // meals.cuisine is TEXT — use string, not array
-  // meals.food_ids is TEXT — use empty string, not []
-  const mealData = {
-    ...base,
-    meal_type: mealType,
-    diet_style: normalizedDietStyle,
-    cuisine: 'indian',
-    food_ids: '',
-  };
-
-  const emergencyContentHash = generateContentHash({ ...mealData, food_ids: [] });
-
-  // 1. Check in-process cache
-  const cachedMeal = cache.get(`meal_hash:${emergencyContentHash}`);
-  if (cachedMeal) {
-    console.log(`[orchestrator] Cache HIT for emergency meal: ${emergencyContentHash.slice(0, 12)}`);
-    return cachedMeal;
-  }
-
-  const payload = { ...mealData };
-
-  async function getExistingEmergency() {
-    const { data, error } = await supabase
-      .from('meals')
-      .select('*')
-      .eq('meal_type', payload.meal_type)
-      .eq('diet_style', payload.diet_style)
-      .eq('food_ids', payload.food_ids)
-      .limit(1);
-
-    if (error) {
-      console.warn('[orchestrator] Emergency natural-key lookup failed:', error.message);
-      return null;
-    }
-
-    return Array.isArray(data) && data.length > 0 ? data[0] : null;
-  }
-
-  try {
-    // 2. Check DB by content_hash first (avoids duplicate inserts)
-    const { data: existing } = await supabase
-      .from('meals')
-      .select('*')
-      .eq('content_hash', emergencyContentHash)
-      .maybeSingle();
-
-    if (existing) {
-      console.log(`[orchestrator] Emergency meal already in DB: meal_id=${existing.meal_id}`);
-      cache.set(`meal_hash:${emergencyContentHash}`, existing, 24 * 60 * 60 * 1000);
-      return existing;
-    }
-
-    const existingByNaturalKey = await getExistingEmergency();
-    if (existingByNaturalKey) {
-      console.log(`[orchestrator] Emergency meal already in DB by natural key: meal_id=${existingByNaturalKey.meal_id}`);
-      cache.set(`meal_hash:${emergencyContentHash}`, existingByNaturalKey, 24 * 60 * 60 * 1000);
-      return existingByNaturalKey;
-    }
-
-    // 3. Insert new emergency meal
-    const { data, error } = await supabase
-      .from('meals')
-      .insert(payload)
-      .select('*')
-      .single();
-
-    if (error) {
-      if (error.code === '23505') {
-        const existingAfterConflict = await getExistingEmergency();
-        if (existingAfterConflict) {
-          console.log(`[orchestrator] Emergency meal recovered after unique conflict: meal_id=${existingAfterConflict.meal_id}`);
-          cache.set(`meal_hash:${emergencyContentHash}`, existingAfterConflict, 24 * 60 * 60 * 1000);
-          return existingAfterConflict;
-        }
-      }
-
-      logToFile(`insertEmergencyMeal ERROR: ${error.message} (code: ${error.code})`);
-      console.error('[orchestrator] Emergency meal insert failed:', {
-        code: error?.code,
-        message: error?.message,
-      });
-      return null;
-    }
-
-    if (data) {
-      logToFile(`insertEmergencyMeal SUCCESS: meal_id=${data.meal_id}`);
-      console.log(`[orchestrator] Emergency meal inserted: meal_id=${data.meal_id}`);
-      cache.set(`meal_hash:${emergencyContentHash}`, data, 24 * 60 * 60 * 1000);
-      return data;
-    }
-  } catch (err) {
-    console.error('[orchestrator] insertEmergencyMeal exception:', err.message);
-  }
-
-  return null;
-}
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
 function emptyMealBuckets() {
   return { breakfast: [], lunch: [], dinner: [], snacks: [] };
 }
@@ -207,26 +38,45 @@ function bucketForMealType(mealType) {
 }
 
 function publicMeal(meal, item = {}) {
+  const portions = Array.isArray(item.food_portions) && item.food_portions.length > 0
+    ? item.food_portions
+    : null;
+  const scaledTotals = portions ? computeMealTotalsFromPortions(portions) : null;
+
   return {
     meal_id: meal.meal_id,
     item_id: item.item_id,
     plan_id: item.plan_id,
     day_number: item.day_number,
     meal_type: item.meal_type || meal.meal_type,
+    is_extra_slot: Boolean(item.is_extra_slot),
+    portion_scale: item.portion_scale != null ? Number(item.portion_scale) : 1,
+    food_portions: portions || [],
     name: meal.name,
-    items: Array.isArray(meal.item_names)
-      ? meal.item_names
-      : String(meal.name || '').split(' + ').map(part => part.trim()).filter(Boolean),
-    item_names: Array.isArray(meal.item_names)
-      ? meal.item_names
-      : String(meal.name || '').split(' + ').map(part => part.trim()).filter(Boolean),
-    total_calories: Number(meal.total_calories || 0),
-    total_protein: Number(meal.total_protein || 0),
-    total_carbs: Number(meal.total_carbs || 0),
-    total_fat: Number(meal.total_fat || 0),
-    total_fiber: Number(meal.total_fiber || 0),
-    total_sugar: Number(meal.total_sugar || 0),
-    total_sodium: Number(meal.total_sodium || 0),
+    items: portions
+      ? portions.map(p => p.name)
+      : Array.isArray(meal.item_names)
+        ? meal.item_names
+        : String(meal.name || '').split(' + ').map(part => part.trim()).filter(Boolean),
+    item_names: portions
+      ? portions.map(p => p.name)
+      : Array.isArray(meal.item_names)
+        ? meal.item_names
+        : String(meal.name || '').split(' + ').map(part => part.trim()).filter(Boolean),
+    total_calories: scaledTotals ? scaledTotals.total_calories : Number(meal.total_calories || 0),
+    total_protein: scaledTotals ? scaledTotals.total_protein : Number(meal.total_protein || 0),
+    total_carbs: scaledTotals ? scaledTotals.total_carbs : Number(meal.total_carbs || 0),
+    total_fat: scaledTotals ? scaledTotals.total_fat : Number(meal.total_fat || 0),
+    total_fiber: scaledTotals ? scaledTotals.total_fiber : Number(meal.total_fiber || 0),
+    total_sugar: scaledTotals ? scaledTotals.total_sugar : Number(meal.total_sugar || 0),
+    total_added_sugar: scaledTotals
+      ? scaledTotals.total_added_sugar
+      : meal.total_added_sugar === null || meal.total_added_sugar === undefined
+        ? null
+        : Number(meal.total_added_sugar),
+    total_sodium: scaledTotals ? scaledTotals.total_sodium : Number(meal.total_sodium || 0),
+    total_potassium: scaledTotals ? scaledTotals.total_potassium : null,
+    total_cholesterol: scaledTotals ? scaledTotals.total_cholesterol : null,
     cuisine: meal.cuisine || [],
     diet_style: meal.diet_style || '',
     insight: meal.insight || '',
@@ -241,6 +91,11 @@ function addNutrition(total, meal) {
   total.fiber += Number(meal.total_fiber || 0);
   total.sugar += Number(meal.total_sugar || 0);
   total.sodium += Number(meal.total_sodium || 0);
+  if (meal.total_added_sugar === null || meal.total_added_sugar === undefined) {
+    total.added_sugar = null;
+  } else if (total.added_sugar !== null) {
+    total.added_sugar += Number(meal.total_added_sugar);
+  }
 }
 
 function summarizePlan(items, calorieTarget) {
@@ -252,8 +107,9 @@ function summarizePlan(items, calorieTarget) {
     fat: 0,
     fiber: 0,
     sugar: 0,
+    added_sugar: 0,
     sodium: 0,
-    calorieTarget: calorieTarget || 2000,
+    calorieTarget: calorieTarget || null,
   };
 
   for (const item of items) {
@@ -265,7 +121,9 @@ function summarizePlan(items, calorieTarget) {
   }
 
   for (const key of Object.keys(totalNutrition)) {
-    totalNutrition[key] = Math.round(totalNutrition[key] * 10) / 10;
+    if (typeof totalNutrition[key] === 'number') {
+      totalNutrition[key] = Math.round(totalNutrition[key] * 10) / 10;
+    }
   }
 
   return { meals, totalNutrition };
@@ -280,6 +138,9 @@ async function loadPlanItems(planId) {
       meal_id,
       day_number,
       meal_type,
+      food_portions,
+      portion_scale,
+      is_extra_slot,
       meals (
         meal_id,
         name,
@@ -291,7 +152,9 @@ async function loadPlanItems(planId) {
         total_fat,
         total_fiber,
         total_sugar,
+        total_added_sugar,
         total_sodium,
+        food_ids,
         cuisine,
         diet_style,
         insight
@@ -305,10 +168,137 @@ async function loadPlanItems(planId) {
   return data || [];
 }
 
+/**
+ * Evaluates each day (1..7) against guideline limits using real portion-scaled
+ * public.foods values. Never loosens limits and always reports unknown added sugar.
+ */
+function evaluateDailyWarnings(planItems = [], foodsById = new Map(), constraints = {}) {
+  const byDay = new Map();
+  for (const item of planItems) {
+    const day = Number(item.day_number) || 1;
+    if (!byDay.has(day)) {
+      byDay.set(day, {
+        day_number: day,
+        calories: 0,
+        protein_g: 0,
+        sodium_mg: 0,
+        potassium_mg: 0,
+        fiber_g: 0,
+        fat_g: 0,
+        saturated_fat_g: 0,
+        cholesterol_mg: 0,
+        added_sugar_unknown: false,
+        meals: [],
+      });
+    }
+    const d = byDay.get(day);
+    const meal = item.meals || item.meal || {};
+    const scaledPortions = Array.isArray(item.food_portions) && item.food_portions.length > 0
+      ? item.food_portions
+      : null;
+
+    if (scaledPortions) {
+      d.meals.push({ ...meal, food_portions: scaledPortions });
+      for (const p of scaledPortions) {
+        if ((p.grams || 0) <= 0) continue;
+        d.calories += Number(p.calories || 0);
+        d.protein_g += Number(p.protein_g || 0);
+        d.sodium_mg += Number(p.sodium_mg || 0);
+        d.potassium_mg += Number(p.potassium_mg || 0);
+        d.fiber_g += Number(p.fiber_g || 0);
+        d.fat_g += Number(p.fat_g || 0);
+        d.saturated_fat_g += Number(p.saturated_fat_g || 0);
+        d.cholesterol_mg += Number(p.cholesterol_mg || 0);
+        if (p.added_sugar_g == null) d.added_sugar_unknown = true;
+      }
+      continue;
+    }
+
+    const ids = String(meal.food_ids || '').split(',').map(s => s.trim()).filter(Boolean);
+    if (ids.length === 0) {
+      d.calories += Number(meal.total_calories || 0);
+      d.protein_g += Number(meal.total_protein || 0);
+      d.sodium_mg += Number(meal.total_sodium || 0);
+      d.fiber_g += Number(meal.total_fiber || 0);
+      d.fat_g += Number(meal.total_fat || 0);
+      if (meal.total_added_sugar == null) d.added_sugar_unknown = true;
+      continue;
+    }
+    const synthPortions = [];
+    for (const id of ids) {
+      const f = foodsById.get(id);
+      if (!f) continue;
+      const g = portionGramsForFood(f);
+      const scale = g / 100;
+      synthPortions.push({ food_id: String(f.food_id), grams: g });
+      d.calories += Number(f.calories || 0) * scale;
+      d.protein_g += Number(f.protein_g || 0) * scale;
+      d.sodium_mg += Number(f.sodium_mg || 0) * scale;
+      d.potassium_mg += Number(f.potassium_mg || 0) * scale;
+      d.fiber_g += Number(f.fiber_g || 0) * scale;
+      d.fat_g += Number(f.fat_g || 0) * scale;
+      d.saturated_fat_g += Number(f.saturated_fat_g || 0) * scale;
+      d.cholesterol_mg += Number(f.cholesterol_mg || 0) * scale;
+      if (f.added_sugar_g == null) d.added_sugar_unknown = true;
+    }
+    d.meals.push({ ...meal, food_portions: synthPortions });
+  }
+
+  let anyAddedSugarUnknown = false;
+  const days = [];
+  const allWarnings = [];
+  const allGoalGaps = [];
+  const unmetDays = [];
+  const r1 = (v) => Math.round(v * 10) / 10;
+
+  for (const [, d] of [...byDay.entries()].sort((a, b) => a[0] - b[0])) {
+    const totals = {
+      calories: Math.round(d.calories),
+      protein_g: r1(d.protein_g),
+      sodium_mg: Math.round(d.sodium_mg),
+      potassium_mg: Math.round(d.potassium_mg),
+      fiber_g: r1(d.fiber_g),
+      fat_g: r1(d.fat_g),
+      saturated_fat_g: r1(d.saturated_fat_g),
+      cholesterol_mg: Math.round(d.cholesterol_mg),
+    };
+    if (d.added_sugar_unknown) anyAddedSugarUnknown = true;
+
+    const cls = classifyDayCompliance(d.day_number, totals, d.meals, foodsById, constraints);
+    const reqMsgs = [...cls.safety_violations, ...cls.requirement_failures];
+    if (reqMsgs.length > 0) {
+      unmetDays.push({ day_number: d.day_number, reasons: reqMsgs });
+    }
+
+    days.push({
+      day_number: d.day_number,
+      status: cls.status,
+      ...totals,
+      added_sugar_g: d.added_sugar_unknown ? null : 0,
+      added_sugar_status: d.added_sugar_unknown ? 'unknown' : 'known',
+      warnings: reqMsgs,
+      goal_gaps: cls.goal_gaps,
+    });
+    allWarnings.push(...reqMsgs);
+    allGoalGaps.push(...cls.goal_gaps);
+  }
+
+  return {
+    plan_status: unmetDays.length === 0 ? 'valid' : 'needs_attention',
+    unmet_days: unmetDays,
+    added_sugar_status: anyAddedSugarUnknown ? 'unknown' : 'known',
+    added_sugar_notice: anyAddedSugarUnknown
+      ? 'Added sugar is unknown for seeded USDA SR Legacy foods — this limit cannot be verified as met.'
+      : null,
+    days,
+    warnings: allWarnings,
+    goal_progress: allGoalGaps,
+  };
+}
+
 // ─── fetchUserContext ─────────────────────────────────────────────────────────
 
 /**
- * FIX BUG-1: The original code queried ONLY user_profiles for diet_style,
  * cuisine and meal_frequency, but those columns live in user_preferences.
  * This function fetches both tables and merges them.
  */
@@ -357,7 +347,6 @@ async function fetchUserContext(userId) {
 // ─── generateMealPlan ─────────────────────────────────────────────────────────
 
 /**
- * FIX BUG-4: The original implementation pushed ALL 7×N slots into a flat
  * Promise.all(), causing every slot to run concurrently and race over the shared
  * diversityTracker. The tracker was read and mutated simultaneously, so diversity
  * enforcement was completely broken.
@@ -382,17 +371,21 @@ async function generateMealPlan(userId) {
     fetchUserContext(userId),
   ]);
 
-  let constraints = { calories_target: 2000, calories_min: 1800, calories_max: 2200 };
-  if (constraintsResult.status === 'fulfilled' && constraintsResult.value) {
-    constraints = constraintsResult.value;
-  } else {
-    console.warn('[orchestrator] buildConstraints failed, using defaults:', constraintsResult.reason);
+  if (constraintsResult.status !== 'fulfilled' || !constraintsResult.value) {
+    const reason = constraintsResult.status === 'rejected'
+      ? constraintsResult.reason?.message || String(constraintsResult.reason)
+      : 'empty constraints returned';
+    throw new Error(`Failed to compute nutrition constraints: ${reason}`);
   }
+  const constraints = constraintsResult.value;
 
-  const { profile, prefs, conditions } =
-    userContextResult.status === 'fulfilled'
-      ? userContextResult.value
-      : { profile: null, prefs: null, conditions: [] };
+  if (userContextResult.status !== 'fulfilled' || !userContextResult.value) {
+    const reason = userContextResult.status === 'rejected'
+      ? userContextResult.reason?.message || String(userContextResult.reason)
+      : 'empty user context returned';
+    throw new Error(`Failed to load user context: ${reason}`);
+  }
+  const { profile, prefs, conditions } = userContextResult.value;
 
   // FIX: user_preferences has diet_preference + cuisine_preferences (text[]), not diet_style/cuisine
   const dietStyle = normalizeDietStyle(prefs?.diet_preference || profile?.diet_style);
@@ -410,6 +403,7 @@ async function generateMealPlan(userId) {
     conditions,
     diet_style: dietStyle,
     cuisine: cuisinePreference,
+    meal_frequency: mealFrequency,
   };
 
   const startDate = new Date();
@@ -429,7 +423,7 @@ async function generateMealPlan(userId) {
       .from('meal_plans')
       .insert({
         user_id: userId,
-        calorie_target: constraints.calories_target || 2000,
+        calorie_target: constraints.calories_target,
         start_date: startDate.toISOString(),
         end_date: endDate.toISOString(),
         constraints_used: constraints,
@@ -444,7 +438,7 @@ async function generateMealPlan(userId) {
     supabase
       .from('foods')
       .select(
-        'food_id, name, category, diet_style, cuisine, calories, protein_g, carbs_g, fat_g, fiber_g, sugar_g, sodium_mg, glycemic_index, allergens, food_tags'
+        'food_id, fdc_id, name, category, diet_style, cuisine, calories, protein_g, carbs_g, fat_g, saturated_fat_g, fiber_g, sugar_g, added_sugar_g, sodium_mg, potassium_mg, cholesterol_mg, glycemic_index, allergens, food_tags'
       ),
   ]);
 
@@ -467,89 +461,88 @@ async function generateMealPlan(userId) {
   let fallbackCount = 0;
   let normalCount = 0;
 
+  if (!foodsAvailable) {
+    throw new Error('Foods database is empty. Seed the foods table before generating a meal plan.');
+  }
+
+  const foodsById = new Map((foodsRes.data || []).map(f => [String(f.food_id), f]));
   for (let day = 1; day <= 7; day += 1) {
-    // Run all meal-type slots for this day in parallel
     const dayResults = await Promise.all(
       mealTypes.map(async (mealType) => {
-        let meal = null;
-        let isFallback = false;
         try {
-          if (foodsAvailable) {
-            console.log(`[orchestrator] Building ${mealType} for day ${day}...`, {
-              conditions: userContext.conditions.map(c => c.name || c)
-            });
-            meal = await buildMealPlan({
-              mealType,
-              userId,
-              dayNumber: day,
-              userContext,
-              conditions: constraints,
-              diversityTracker,
-            });
-            if (!meal) {
-              console.warn(`[orchestrator] buildMealPlan returned null for ${mealType} day ${day}`);
-            } else {
-              normalCount++;
-            }
-          } else {
-            console.log(`[orchestrator] foods unavailable, using emergency for ${mealType} day ${day}`);
-            isFallback = true;
-          }
-
-          if (!meal) {
-            logToFile(`buildMealPlan returned null for day ${day}, ${mealType}. Triggering emergency fallback.`);
-            console.warn(`[orchestrator] buildMealPlan returned null for day ${day}, ${mealType}. Triggering emergency fallback.`);
-            try {
-              meal = await insertEmergencyMeal(mealType, dietStyle);
-              if (meal) {
-                isFallback = true;
-                fallbackCount++;
-                console.log(`[orchestrator] Emergency meal used for ${mealType}`);
-              } else {
-                console.error(`[orchestrator] FAILED to even insert emergency meal for ${mealType}`);
-              }
-            } catch (err) {
-              console.error('[orchestrator] Emergency fallback failed:', err.message);
-            }
-          }
-
+          console.log(`[orchestrator] Building ${mealType} for day ${day}...`, {
+            conditions: userContext.conditions.map(c => c.name || c),
+          });
+          const meal = await buildMealPlan({
+            mealType,
+            userId,
+            dayNumber: day,
+            userContext,
+            conditions: constraints,
+            diversityTracker,
+          });
           if (meal && meal.meal_id) {
+            normalCount++;
             logToFile(`Added meal ${meal.name} (ID: ${meal.meal_id}) for day ${day}, ${mealType}`);
-            return { plan_id: plan.plan_id, meal_id: meal.meal_id, day_number: day, meal_type: mealType };
+            return meal;
           }
-
-          console.error(`[orchestrator] Meal generation failed for ${mealType} day ${day}`);
+          fallbackCount++;
+          console.error(`[orchestrator] No compliant meal could be generated for ${mealType} day ${day}`);
         } catch (err) {
+          fallbackCount++;
           console.error(`[orchestrator] Error for ${mealType} day ${day}:`, err.message);
         }
         return null;
       })
     );
 
-    for (const item of dayResults) {
-      if (item) pendingItems.push(item);
+    const dayMeals = dayResults.filter(Boolean);
+    if (dayMeals.length === 0) continue;
+
+    // Scale portions to user's calorie target within realistic gram bounds + add snacks/dishes if needed
+    const scaledDay = scaleDayToConstraints({
+      dayNumber: day,
+      meals: dayMeals,
+      allFoods: foodsRes.data || [],
+      foodsById,
+      dietStyle,
+      cuisine: cuisinePreference,
+      constraints,
+      profile,
+    });
+
+    for (const sm of scaledDay.meals) {
+      let mealId = sm.meal_id;
+      if (!mealId) {
+        // Extra snack/dish added by portionScaler — persist in public.meals first
+        const savedExtra = await insertMeal(sm);
+        if (!savedExtra || !savedExtra.meal_id) continue;
+        mealId = savedExtra.meal_id;
+      }
+      pendingItems.push({
+        plan_id: plan.plan_id,
+        meal_id: mealId,
+        day_number: day,
+        meal_type: sm.meal_type,
+        food_portions: sm.food_portions || null,
+        portion_scale: sm.portion_scale != null ? Number(sm.portion_scale) : 1,
+        is_extra_slot: Boolean(sm.is_extra_slot),
+      });
     }
   }
 
   console.log('[orchestrator] Meal generation complete:', {
     total_meals: pendingItems.length,
     normal_meals: normalCount,
-    fallback_meals: fallbackCount,
-    fallback_percentage: pendingItems.length > 0 ? Math.round((fallbackCount / pendingItems.length) * 100) : 0,
+    failed_slots: fallbackCount,
   });
 
-  if (fallbackCount > (pendingItems.length / 2)) {
-    console.error('[orchestrator] WARNING: >50% of meals are fallback (normal generation failed)');
-  }
-
   if (pendingItems.length === 0) {
-    // BUG-FIX: Previously returned a success-shaped object with meals_generated:0,
-    // which the controller treated as success and the frontend showed no error.
-    // Now throw so the 500 path is hit and the frontend sees a real error message.
+    await supabase.from('meal_plans').delete().eq('plan_id', plan.plan_id);
     const errMsg = [
       `All ${mealTypes.length * 7} meal generation attempts failed (0 meals saved).`,
       `diet=${dietStyle}, freq=${mealFrequency}.`,
-      'Check: AI/Groq reachable? meal_templates table populated? foods table populated?',
+      'Check that meal_templates and foods tables are seeded and match the user conditions.',
     ].join(' ');
     logToFile(`FATAL: ${errMsg}`);
     console.error('[orchestrator] FATAL —', errMsg);
@@ -561,10 +554,19 @@ async function generateMealPlan(userId) {
 
   const planItems = await loadPlanItems(plan.plan_id);
   const summary = summarizePlan(planItems, plan.calorie_target);
+  const compliance = evaluateDailyWarnings(planItems, foodsById, constraints);
 
   if (Object.values(summary.meals).every(bucket => bucket.length === 0)) {
     throw new Error('Generated plan loaded with empty meal buckets');
   }
+
+  await supabase
+    .from('meal_plans')
+    .update({
+      plan_status: compliance.plan_status,
+      unmet_days: compliance.unmet_days,
+    })
+    .eq('plan_id', plan.plan_id);
 
   cache.delete(`meal_plan:${userId}`);
 
@@ -573,15 +575,14 @@ async function generateMealPlan(userId) {
     console.warn('[orchestrator] async insight generation failed:', err.message);
   });
 
-  // FIX BUG-3: Wrap generation log in try/catch — table may not exist yet
   try {
     await supabase.from('meal_generation_logs').insert({
       user_id: userId,
       user_constraints: constraints,
       generation_params: { meal_types: mealTypes, diet_style: dietStyle },
-      ai_model_used: process.env.GEMINI_MODEL || null,
-      validation_passed: true,
-      validation_errors: [],
+      ai_model_used: process.env.GROQ_MODEL || null,
+      validation_passed: compliance.plan_status === 'valid',
+      validation_errors: compliance.warnings,
       final_meal_plan: summary,
       generation_duration_ms: Date.now() - startedAt,
     });
@@ -589,10 +590,12 @@ async function generateMealPlan(userId) {
     console.warn('[orchestrator] meal_generation_logs insert skipped (table may not exist):', logErr.message);
   }
 
-  console.log(`[orchestrator] complete in ${Date.now() - startedAt}ms — ${planItems.length} items`);
+  console.log(`[orchestrator] complete in ${Date.now() - startedAt}ms — ${planItems.length} items (${compliance.plan_status})`);
 
   return {
     plan_id: plan.plan_id,
+    plan_status: compliance.plan_status,
+    unmet_days: compliance.unmet_days,
     start_date: plan.start_date,
     end_date: plan.end_date,
     meals_generated: planItems.length,
@@ -600,6 +603,10 @@ async function generateMealPlan(userId) {
     calorie_target: plan.calorie_target,
     meals: summary.meals,
     totalNutrition: summary.totalNutrition,
+    added_sugar_status: compliance.added_sugar_status,
+    added_sugar_notice: compliance.added_sugar_notice,
+    daily_nutrition: compliance.days,
+    daily_warnings: compliance.warnings,
   };
 }
 
@@ -608,4 +615,5 @@ module.exports = {
   summarizePlan,
   publicMeal,
   getMealTypes,
+  evaluateDailyWarnings,
 };

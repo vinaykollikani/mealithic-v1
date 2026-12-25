@@ -1,5 +1,4 @@
 // utils/errorHandler.js
-// FIX BUG-12: Used `supabase` without importing it → crash on every error logged
 
 const { supabase } = require('../config/supabase');
 

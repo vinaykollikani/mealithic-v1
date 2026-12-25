@@ -23,27 +23,21 @@ function validateFoodForConditions(food, conditions = {}) {
     ? food.allergens.map(tag => String(tag).toLowerCase())
     : [];
 
-  // DIABETES - reject high carb/sugar foods
+  // DIABETES - only enforce added_sugar_g when known (never substitute total sugar_g)
   if (conditions.has_diabetes || conditions.is_diabetic) {
     const glycemicIndex = Number(food.glycemic_index || 0);
-    const sugar = Number(food.sugar_g || 0);
-    
-    // Reject high GI foods
     if (glycemicIndex > 70) {
       return false;
     }
-    // Reject high sugar foods
-    if (sugar > 12) {
+    if (food.added_sugar_g != null && Number(food.added_sugar_g) > 12) {
       return false;
     }
   }
 
-  // HYPERTENSION - reject high sodium foods
+  // HYPERTENSION - reject high sodium foods (>767 mg = >1/3 of 2,300 mg/day AHA/ACC cap)
   if (conditions.has_hypertension || conditions.has_high_blood_pressure) {
     const sodium = Number(food.sodium_mg || 0);
-    
-    // Reject high sodium
-    if (sodium > 800) {
+    if (sodium > 767) {
       return false;
     }
   }
@@ -128,42 +122,32 @@ function validateMealForConditions(mealTotals, conditions = {}) {
   // Per-meal budget (divide daily by 3 meals typical)
   const MEAL_FACTOR = 1 / 3;
 
-  // DIABETES - total carbs and sugar per meal
+  // DIABETES - no universal carb % cap per ADA 2026; check added sugar ONLY when known
   if (conditions.has_diabetes || conditions.is_diabetic) {
-    const carbsMax = 60; // Per meal default for diabetics
-    const sugarMax = 10; // Per meal
-
-    if ((mealTotals.total_carbs || 0) > carbsMax) {
+    const addedSugarMax = 15; // ~1/3 of <10% kcal (45-50g on 1800-2000 kcal)
+    if (mealTotals.total_added_sugar != null && mealTotals.total_added_sugar > addedSugarMax) {
       violations.push(
-        `Meal carbs (${Math.round(mealTotals.total_carbs)}g) exceeds diabetic max of ${carbsMax}g`
-      );
-    }
-    if ((mealTotals.total_sugar || 0) > sugarMax) {
-      violations.push(
-        `Meal sugar (${Math.round(mealTotals.total_sugar)}g) exceeds diabetic max of ${sugarMax}g`
+        `Meal added sugar (${Math.round(mealTotals.total_added_sugar)}g) exceeds per-meal guideline of ${addedSugarMax}g`
       );
     }
   }
 
-  // HYPERTENSION - sodium per meal
+  // HYPERTENSION - sodium per meal (<2,300 mg/day ÷ 3 = 767 mg)
   if (conditions.has_hypertension || conditions.has_high_blood_pressure) {
-    const sodiumMax = 700; // Per meal target for hypertension
-
+    const sodiumMax = 767;
     if ((mealTotals.total_sodium || 0) > sodiumMax) {
       violations.push(
-        `Meal sodium (${Math.round(mealTotals.total_sodium)}mg) exceeds max of ${sodiumMax}mg`
+        `Meal sodium (${Math.round(mealTotals.total_sodium)}mg) exceeds per-meal limit of ${sodiumMax}mg`
       );
     }
   }
 
-  // LOW CHOLESTEROL - limit saturated fat
-  if (conditions.low_cholesterol) {
-    const satFatMax = 6; // Rough estimate from fat_g
-    const fatMax = (mealTotals.total_fat || 0) * 0.4; // ~40% saturated
-
-    if (fatMax > satFatMax) {
+  // LOW CHOLESTEROL - limit saturated fat using measured value only
+  if (conditions.low_cholesterol && mealTotals.total_saturated_fat != null) {
+    const satFatMax = 6;
+    if (mealTotals.total_saturated_fat > satFatMax) {
       violations.push(
-        `Meal fat (${Math.round(fatMax)}g sat) exceeds low-cholesterol target of ${satFatMax}g`
+        `Meal saturated fat (${Math.round(mealTotals.total_saturated_fat * 10) / 10}g) exceeds target of ${satFatMax}g`
       );
     }
   }
@@ -365,53 +349,46 @@ function validateMealAgainstConstraints(mealNutrition = {}, conditions = [], con
  * The ultimate safety gate before a meal is allowed in a plan.
  * Rejects meals based on hard medical caps and ingredient red-flags.
  */
-function medicalSanityCheck(mealNutrition, ingredients, userConditions, mealType) {
+function medicalSanityCheck(mealNutrition, ingredients, userConditions, mealType, options = {}) {
   const flags = extractConditionFlags(userConditions);
-  const caps = require('./mealRealismHelper').getMealTypeCaps(mealType);
+  const caloriesTarget = Number(options.caloriesTarget || 2000);
+  const mealCount = Math.max(2, Number(options.mealCount || 3));
+  const caps = require('./mealRealismHelper').getMealTypeCaps(mealType, caloriesTarget);
   const realismHelper = require('./mealRealismHelper');
 
   const issues = [];
 
-  // 1. Check Hard Caps (Deterministic)
-  if (mealNutrition.total_calories > caps.max_calories * 1.1) {
+  // 1. Check Hard Caps (Deterministic, scaled to calorie target)
+  if (mealNutrition.total_calories > caps.max_calories * 1.15) {
     issues.push(`Extreme calorie excess: ${Math.round(mealNutrition.total_calories)} > ${caps.max_calories}`);
   }
 
-  // 2. Saturated Fat Safety (Deterministic)
-  const estimatedSatFat = mealNutrition.total_fat * 0.4; // 40% estimate
-  if (flags.low_cholesterol || flags.has_hypertension) {
-    const satFatLimit = 5; // grams
-    if (estimatedSatFat > satFatLimit) {
-      issues.push(`Unsafe saturated fat for heart condition: ${Math.round(estimatedSatFat)}g > ${satFatLimit}g`);
+  // 2. Saturated Fat Safety — use actual saturated_fat_g scaled to daily 6% kcal cap
+  if ((flags.low_cholesterol || flags.has_hypertension) && mealNutrition.total_saturated_fat != null) {
+    const dailySatCap = Math.max(8, (caloriesTarget * 0.06) / 9);
+    const satFatLimit = Math.max(6, (dailySatCap / Math.min(mealCount, 3)) * 1.25);
+    if (mealNutrition.total_saturated_fat > satFatLimit) {
+      issues.push(`Saturated fat exceeds meal target: ${Math.round(mealNutrition.total_saturated_fat * 10) / 10}g > ${Math.round(satFatLimit * 10) / 10}g`);
     }
   }
 
-  // 3. Sodium Safety (Deterministic)
+  // 3. Sodium Safety (Deterministic — <2300 mg/day ≈ 767 mg/meal across 3 meals)
   if (flags.has_hypertension || flags.low_sodium) {
-    const sodiumLimit = 600; // mg
+    const sodiumLimit = 767; // mg per meal (<2,300 mg/day ÷ 3)
     if (mealNutrition.total_sodium > sodiumLimit) {
       issues.push(`Sodium exceeds heart-safety limit: ${Math.round(mealNutrition.total_sodium)}mg > ${sodiumLimit}mg`);
     }
   }
 
   // 4. Ingredient Red-Flags (Deterministic)
-  const conditionNames = userConditions.map(c => c.name || c);
+  const conditionNames = (userConditions || []).map(c => c.name || c);
   const penalties = realismHelper.getIngredientPenalties(ingredients, conditionNames);
-  
-  // Severe penalties (more than 1 red flag ingredient for a restricted condition) can trigger rejection
+
   if (penalties.length > 0) {
     for (const penalty of penalties) {
       if (penalty.ingredients.length > 1) {
         issues.push(`Multiple restricted ingredients (${penalty.flag}) for ${penalty.condition}`);
       }
-    }
-  }
-
-  // 5. Carb Control for Diabetes (Deterministic)
-  if (flags.has_diabetes) {
-    const carbLimit = 65; // grams
-    if (mealNutrition.total_carbs > carbLimit) {
-      issues.push(`Carbs exceed diabetic limit: ${Math.round(mealNutrition.total_carbs)}g > ${carbLimit}g`);
     }
   }
 

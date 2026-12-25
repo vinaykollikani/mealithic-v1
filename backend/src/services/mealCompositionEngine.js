@@ -2,28 +2,24 @@
 
 // mealCompositionEngine.js — FIXED
 //
-// BUG-5 FIXED: loadMealTemplates filtered by BOTH diet_style AND cuisine but had
 //              no fallback if the cuisine column doesn't match (e.g. stored as an
 //              array vs a string). If the cuisine filter returned 0 rows the whole
 //              plan silently fell through to emergency meals.
 //              Fix: cuisine is now used as a soft hint (tried first; if 0 results,
 //              retried without cuisine filter).
 //
-// BUG-6 FIXED: mapTemplateFoodsForConditions skipped a food component if ANY
 //              ingredient lookup returned 0 rows (e.g. DB has no "Green Peas" row).
 //              A meal with only 1 or 2 mapped components then produced extremely
 //              low calorie totals and was often rejected downstream.
 //              Fix: continue (skip component) but only reject the whole meal when
 //              NO components could be mapped (foodItems.length === 0).
 //
-// BUG-7 FIXED: food_ids was stored as a comma-joined string (e.g. "1,2,3") but
 //              generateContentHash() expects either an array or a string. This was
 //              fine until food_ids was [] (empty array from emergency meals) and
 //              the hash differed from the DB row stored with the string form,
 //              causing duplicate-hash 500s on re-generate.
 //              Fix: food_ids is now always stored as an array of strings.
 //
-// BUG-8 FIXED: selectMealFromTemplates called attemptMealSelection with
 //              diversityTracker passed by reference AND with diversityTracker=null
 //              in relaxed attempts — but the tracker update happened only inside
 //              buildMealPlan AFTER the whole chain, meaning all four attempts
@@ -35,19 +31,18 @@ const crypto = require('crypto');
 const { supabase } = require('../config/supabase');
 const cache = require('../utils/cache');
 const { generateContentHash } = require('../utils/hashUtils');
-const fs = require('fs');
-const path = require('path');
-
 function logToFile(msg) {
-  const logPath = path.join(process.cwd(), 'generation_debug.log');
-  const timestamp = new Date().toISOString();
-  fs.appendFileSync(logPath, `[${timestamp}] ${msg}\n`);
+  if (process.env.DEBUG_MEAL_GEN === '1') {
+    console.debug(`[mealCompositionEngine] ${msg}`);
+  }
 }
 const conditionValidator = require('./conditionValidator');
 const { applyConstraintFilter } = require('./mealEngine');
 const aiTemplateGenerator = require('./aiTemplateGenerator');
 const mealScoringEngine = require('./mealScoringEngine');
 const intelligentFoodMapper = require('./intelligentFoodMapper');
+const { portionBoundsForFood, computeScaledFoodPortion } = require('./portionScaler');
+const { DISH_CATALOG } = require('../data/dishCatalog');
 
 // ─── Deterministic seeded randomness ──────────────────────────────────────────
 
@@ -168,7 +163,6 @@ function matchesDiet(food, dietStyle) {
 }
 
 // ─── Load meal templates ───────────────────────────────────────────────────────
-// FIX BUG-5: Two-pass query — first with cuisine, then without as fallback.
 
 async function loadMealTemplates(mealType, dietStyle, cuisinePreference) {
   try {
@@ -218,7 +212,6 @@ async function loadMealTemplates(mealType, dietStyle, cuisinePreference) {
 }
 
 // ─── Map template components to real foods ────────────────────────────────────
-// FIX BUG-6: Only reject meal when NO components could be resolved.
 
 async function mapTemplateFoodsForConditions(template, conditions = {}, strictValidation = true) {
   try {
@@ -240,7 +233,6 @@ async function mapTemplateFoodsForConditions(template, conditions = {}, strictVa
         .limit(5);
 
       if (error || !foods || foods.length === 0) {
-        // FIX BUG-6: warn but don't abort — continue to next component
         console.warn(
           `[mealCompositionEngine] No foods found for component "${component.name}" — skipping`
         );
@@ -267,6 +259,11 @@ async function mapTemplateFoodsForConditions(template, conditions = {}, strictVa
 
 // ─── Calculate meal totals ────────────────────────────────────────────────────
 
+// Serving size (grams) applied to per-100g USDA rows so meal totals reflect realistic base portions.
+function portionGramsForFood(food) {
+  return portionBoundsForFood(food).base;
+}
+
 function calculateMealTotals(foodItems) {
   if (!foodItems || foodItems.length === 0) {
     return {
@@ -274,32 +271,80 @@ function calculateMealTotals(foodItems) {
       total_protein: 0,
       total_carbs: 0,
       total_fat: 0,
+      total_saturated_fat: null,
       total_fiber: 0,
       total_sugar: 0,
+      total_added_sugar: null,
       total_sodium: 0,
+      total_potassium: null,
+      total_cholesterol: null,
     };
   }
 
-  return foodItems.reduce(
-    (acc, food) => ({
-      total_calories: acc.total_calories + Number(food.calories || 0),
-      total_protein: acc.total_protein + Number(food.protein_g || 0),
-      total_carbs: acc.total_carbs + Number(food.carbs_g || 0),
-      total_fat: acc.total_fat + Number(food.fat_g || 0),
-      total_fiber: acc.total_fiber + Number(food.fiber_g || 0),
-      total_sugar: acc.total_sugar + Number(food.sugar_g || 0),
-      total_sodium: acc.total_sodium + Number(food.sodium_mg || 0),
-    }),
+  let hasUnknownAddedSugar = false;
+  let hasUnknownSatFat = false;
+  let hasUnknownPotassium = false;
+  let hasUnknownCholesterol = false;
+
+  const totals = foodItems.reduce(
+    (acc, food) => {
+      const scale = portionGramsForFood(food) / 100;
+      if (food.added_sugar_g === null || food.added_sugar_g === undefined) {
+        hasUnknownAddedSugar = true;
+      }
+      if (food.saturated_fat_g === null || food.saturated_fat_g === undefined) {
+        hasUnknownSatFat = true;
+      }
+      if (food.potassium_mg === null || food.potassium_mg === undefined) {
+        hasUnknownPotassium = true;
+      }
+      if (food.cholesterol_mg === null || food.cholesterol_mg === undefined) {
+        hasUnknownCholesterol = true;
+      }
+      return {
+        total_calories:      acc.total_calories      + Number(food.calories || 0) * scale,
+        total_protein:       acc.total_protein       + Number(food.protein_g || 0) * scale,
+        total_carbs:         acc.total_carbs         + Number(food.carbs_g || 0) * scale,
+        total_fat:           acc.total_fat           + Number(food.fat_g || 0) * scale,
+        total_saturated_fat: acc.total_saturated_fat + Number(food.saturated_fat_g || 0) * scale,
+        total_fiber:         acc.total_fiber         + Number(food.fiber_g || 0) * scale,
+        total_sugar:         acc.total_sugar         + Number(food.sugar_g || 0) * scale,
+        total_added_sugar:   acc.total_added_sugar   + Number(food.added_sugar_g || 0) * scale,
+        total_sodium:        acc.total_sodium        + Number(food.sodium_mg || 0) * scale,
+        total_potassium:     acc.total_potassium     + Number(food.potassium_mg || 0) * scale,
+        total_cholesterol:   acc.total_cholesterol   + Number(food.cholesterol_mg || 0) * scale,
+      };
+    },
     {
       total_calories: 0,
       total_protein: 0,
       total_carbs: 0,
       total_fat: 0,
+      total_saturated_fat: 0,
       total_fiber: 0,
       total_sugar: 0,
+      total_added_sugar: 0,
       total_sodium: 0,
+      total_potassium: 0,
+      total_cholesterol: 0,
     }
   );
+
+  const round1 = v => Math.round(v * 10) / 10;
+  return {
+    total_calories:      Math.round(totals.total_calories),
+    total_protein:       round1(totals.total_protein),
+    total_carbs:         round1(totals.total_carbs),
+    total_fat:           round1(totals.total_fat),
+    total_saturated_fat: hasUnknownSatFat ? null : round1(totals.total_saturated_fat),
+    total_fiber:         round1(totals.total_fiber),
+    total_sugar:         round1(totals.total_sugar),
+    // Never substitute total sugar_g for added sugar; NULL means unknown.
+    total_added_sugar:   hasUnknownAddedSugar ? null : round1(totals.total_added_sugar),
+    total_sodium:        round1(totals.total_sodium),
+    total_potassium:     hasUnknownPotassium ? null : round1(totals.total_potassium),
+    total_cholesterol:   hasUnknownCholesterol ? null : round1(totals.total_cholesterol),
+  };
 }
 
 // ─── Build meal from template ─────────────────────────────────────────────────
@@ -328,16 +373,32 @@ async function buildMealFromTemplate(template, dietStyle, userContext, condition
     const foodItems = mappingResult.foods;
     const totals = calculateMealTotals(foodItems);
 
-    // 2. Final Deterministic Medical Sanity Check
+    const mealCount = Math.max(2, Number(userContext?.meal_frequency) || 3);
+    const mealFactor = String(template.meal_type || '').includes('snack') ? 0.15 : (1 / Math.min(mealCount, 3));
+
+    // 2. Final Deterministic Medical Sanity Check (scaled to user's calorie target)
     const sanity = conditionValidator.medicalSanityCheck(
-      totals, 
-      ingredients.length > 0 ? ingredients : mappingResult.item_names, 
-      userContext?.conditions || [], 
-      template.meal_type
+      totals,
+      ingredients.length > 0 ? ingredients : mappingResult.item_names,
+      userContext?.conditions || [],
+      template.meal_type,
+      { caloriesTarget: conditions.calories_target || 2000, mealCount }
     );
 
     if (strictValidation && !sanity.safe) {
       console.warn(`[mealCompositionEngine] Medical safety rejection for "${template.meal_name}":`, sanity.issues);
+      return null;
+    }
+
+    if (
+      strictValidation &&
+      conditions.cholesterol_max_mg != null &&
+      totals.total_cholesterol != null &&
+      totals.total_cholesterol > Number(conditions.cholesterol_max_mg) * mealFactor
+    ) {
+      console.warn(
+        `[mealCompositionEngine] Cholesterol rejection: ${totals.total_cholesterol}mg > ${Math.round(conditions.cholesterol_max_mg * mealFactor)}mg`
+      );
       return null;
     }
 
@@ -356,10 +417,39 @@ async function buildMealFromTemplate(template, dietStyle, userContext, condition
 
     meal.content_hash = generateContentHash(meal);
 
-    // Soft validation — track violations but don't reject
+    // Soft validation — track violations and rank candidates toward actual targets
     const validation = conditionValidator.validateMealForConditions(totals, conditions);
-    meal.condition_violations = validation.violations;
-    meal.condition_score = validation.isValid ? 10 : Math.max(0, 10 - validation.violations.length);
+    meal.condition_violations = [...validation.violations];
+    let score = validation.isValid ? 10 : Math.max(0, 10 - validation.violations.length);
+
+    if (conditions.cholesterol_max_mg != null && totals.total_cholesterol != null) {
+      const cap = Number(conditions.cholesterol_max_mg) * mealFactor;
+      if (totals.total_cholesterol > cap) {
+        meal.condition_violations.push(
+          `Meal cholesterol (${totals.total_cholesterol}mg) exceeds per-meal target (${Math.round(cap)}mg)`
+        );
+        score -= Math.min(8, (totals.total_cholesterol - cap) / 25);
+      }
+    }
+    if (conditions.potassium_min_mg != null && totals.total_potassium != null) {
+      score += Math.min(4, totals.total_potassium / 400);
+    }
+    if (conditions.fiber_min_g != null) {
+      score += Math.min(3, totals.total_fiber / 6);
+    }
+    if (conditions.fat_max_g != null && totals.total_fat > Number(conditions.fat_max_g) * mealFactor) {
+      score -= 3;
+    }
+    if (conditions.saturated_fat_max_g != null && totals.total_saturated_fat != null && totals.total_saturated_fat > Number(conditions.saturated_fat_max_g) * mealFactor) {
+      score -= 3;
+    }
+    if (conditions.calories_target != null) {
+      const idealMealCal = Number(conditions.calories_target) * mealFactor;
+      if (totals.total_calories < idealMealCal * 0.8) {
+        score += (totals.total_calories / Math.max(idealMealCal, 1)) * 2;
+      }
+    }
+    meal.condition_score = Math.round(score * 100) / 100;
 
     return meal;
   } catch (err) {
@@ -428,6 +518,7 @@ async function attemptMealSelection({
   userId,
   dayNumber,
   mealType,
+  userContext,
   conditions,
   diversityTracker,
   strictMode,
@@ -447,7 +538,7 @@ async function attemptMealSelection({
   for (const template of shuffled) {
     if (candidates.length >= 10) break;
 
-    const meal = await buildMealFromTemplate(template, dietStyle, null, conditions, strictMode);
+    const meal = await buildMealFromTemplate(template, dietStyle, userContext, conditions, strictMode);
     if (!meal) continue;
 
     if (strictMode && meal.condition_violations && meal.condition_violations.length > 0) {
@@ -495,6 +586,7 @@ async function selectMealFromTemplates({
   dayNumber,
   dietStyle,
   cuisinePreference,
+  userContext = null,
   conditions = {},
   diversityTracker = null,
 }) {
@@ -511,7 +603,7 @@ async function selectMealFromTemplates({
 
     // ATTEMPT 1: Strict diversity + strict conditions
     let candidates = await attemptMealSelection({
-      templates, dietStyle, userId, dayNumber, mealType, conditions,
+      templates, dietStyle, userId, dayNumber, mealType, userContext, conditions,
       diversityTracker, strictMode: true, relax: { diversity: false, conditions: false },
     });
 
@@ -522,34 +614,28 @@ async function selectMealFromTemplates({
 
     // ATTEMPT 2: Relax diversity, keep strict conditions
     candidates = await attemptMealSelection({
-      templates, dietStyle, userId, dayNumber, mealType, conditions,
+      templates, dietStyle, userId, dayNumber, mealType, userContext, conditions,
       diversityTracker: null, strictMode: true, relax: { diversity: true, conditions: false },
     });
 
     if (candidates.length >= 5) {
       return selectFromCandidates(candidates, userId, dayNumber, mealType, diversityTracker);
     }
-    console.log(`[mealCompositionEngine] Attempt 2: ${candidates.length} — softening conditions`);
-
-    // ATTEMPT 3: Relax both
-    candidates = await attemptMealSelection({
-      templates, dietStyle, userId, dayNumber, mealType, conditions,
-      diversityTracker: null, strictMode: false, relax: { diversity: true, conditions: true },
-    });
+    console.log(`[mealCompositionEngine] Attempt 2: ${candidates.length} — softening diversity/count threshold`);
 
     if (candidates.length >= 1) {
       return selectFromCandidates(candidates, userId, dayNumber, mealType, diversityTracker);
     }
-    console.log(`[mealCompositionEngine] Attempt 3: ${candidates.length} — trying safe fallback templates`);
 
-    // ATTEMPT 4: Safe fallback templates
+    // ATTEMPT 3: Safe fallback templates (score all and pick best — lowest cholesterol / highest K+ & fiber)
     const safeTemplates = templates.filter(t => t.is_safe_fallback === true);
-    if (safeTemplates.length > 0) {
-      const fallback = await buildMealFromTemplate(safeTemplates[0], dietStyle, null, conditions, false);
-      if (fallback) {
-        console.log('[mealCompositionEngine] Using safe fallback template:', fallback.name);
-        return fallback;
-      }
+    const fallbackCandidates = [];
+    for (const st of safeTemplates) {
+      const fallback = await buildMealFromTemplate(st, dietStyle, userContext, conditions, false);
+      if (fallback) fallbackCandidates.push(fallback);
+    }
+    if (fallbackCandidates.length > 0) {
+      return selectFromCandidates(fallbackCandidates, userId, dayNumber, mealType, diversityTracker);
     }
 
     console.error('[mealCompositionEngine] All attempts failed');
@@ -561,7 +647,7 @@ async function selectMealFromTemplates({
 }
 
 // ─── Insert or fetch meal ─────────────────────────────────────────────────────
-// FIX BUG-MAIN: meals.content_hash has NO UNIQUE index in the DB, so
+// Select-first-then-insert strategy for public.meals (avoids ON CONFLICT errors).
 // .upsert(..., { onConflict: 'content_hash' }) throws a Postgres error:
 //   "there is no unique or exclusion constraint matching the ON CONFLICT spec"
 // That error was silently caught → null returned → all 21 meal inserts failed
@@ -594,6 +680,17 @@ async function insertMeal(mealData) {
   delete payload.condition_violations; // Runtime only
   delete payload.template_id;          // meals table has no template_id column
   delete payload.description;          // meals table has no description column
+  delete payload.total_saturated_fat;  // Runtime only (not a column on public.meals)
+  delete payload.total_potassium;      // Runtime only (not a column on public.meals)
+  delete payload.total_cholesterol;    // Runtime only (not a column on public.meals)
+  delete payload.food_portions;        // Stored on meal_plan_items (per-user scaled grams)
+  delete payload.portion_scale;        // Stored on meal_plan_items
+  delete payload.is_extra_slot;        // Stored on meal_plan_items
+  delete payload.dish_id;              // Runtime only
+  payload.total_calories = Math.round(Number(payload.total_calories || 0));
+  if (payload.total_added_sugar === undefined) {
+    payload.total_added_sugar = null;
+  }
 
   // meals.cuisine is TEXT (not text[]) — flatten array to string if needed
   if (Array.isArray(payload.cuisine)) {
@@ -714,7 +811,6 @@ async function insertMeal(mealData) {
 }
 
 // ─── Build meal directly from foods (bypass templates) ────────────────────────
-// FIX-MAIN: When meal_templates are empty or missing, generate meals directly 
 // from the foods database using category-based combinations.
 
 async function buildMealFromFoods({
@@ -847,7 +943,104 @@ async function buildMealFromFoods({
 }
 
 // ─── Main entry point for orchestrator ───────────────────────────────────────
-// FIX-MAIN: Try templates first, then fall back to direct food-based generation.
+
+const DIET_RANK_MAP = { vegan: 0, veg: 1, 'non-veg': 2 };
+
+async function selectMealFromDishCatalog({
+  mealType,
+  userId,
+  dayNumber,
+  dietStyle,
+  cuisinePreference,
+  userContext = {},
+  conditions = {},
+  diversityTracker = null,
+}) {
+  const availableFoods = await cache.get('all_foods_cache') || [];
+  if (!availableFoods.length) return null;
+
+  const byFdc = new Map(availableFoods.filter(f => f.fdc_id).map(f => [String(f.fdc_id), f]));
+  const reqDiet = normalizeDietStyle(dietStyle);
+  const reqCuisine = String(Array.isArray(cuisinePreference) ? cuisinePreference[0] : cuisinePreference || 'indian').toLowerCase();
+  const mealCount = Math.max(2, Number(userContext?.meal_frequency) || 3);
+  const mealFactor = String(mealType || '').includes('snack') ? 0.15 : (1 / Math.min(mealCount, 3));
+
+  const matchingSlot = DISH_CATALOG.filter(d => {
+    if (d.meal_type === mealType) return true;
+    if (String(mealType).includes('snack') && String(d.meal_type).includes('snack')) return true;
+    return false;
+  });
+
+  // Prefer exact cuisine & diet first, then relax cuisine, then allow plant-based dishes for veg/non-veg
+  const passes = [
+    matchingSlot.filter(d => d.cuisine === reqCuisine && d.diet_style === reqDiet),
+    matchingSlot.filter(d => d.cuisine === reqCuisine && (DIET_RANK_MAP[d.diet_style] ?? 1) <= (DIET_RANK_MAP[reqDiet] ?? 1)),
+    matchingSlot.filter(d => (DIET_RANK_MAP[d.diet_style] ?? 1) <= (DIET_RANK_MAP[reqDiet] ?? 1)),
+  ];
+
+  const seed = generateSeed(userId, dayNumber, mealType);
+  for (const pool of passes) {
+    if (!pool.length) continue;
+    const shuffled = seededShuffle(pool, seed);
+    const candidates = [];
+    for (const dish of shuffled) {
+      if (diversityTracker && (diversityTracker.usedHashes.get(dish.dish_id) || 0) >= 2) continue;
+      const resolvedFoods = [];
+      const portions = [];
+      let blocked = false;
+      for (const ing of dish.ingredients) {
+        const food = byFdc.get(String(ing.fdc_id));
+        if (!food) { blocked = true; break; }
+        if (!conditionValidator.validateFoodForConditions(food, conditions)) { blocked = true; break; }
+        const bounds = portionBoundsForFood(food);
+        resolvedFoods.push(food);
+        portions.push(computeScaledFoodPortion(food, bounds.base, ing.prep_state));
+      }
+      if (blocked || !resolvedFoods.length) continue;
+      const totals = calculateMealTotals(resolvedFoods);
+      const sanity = conditionValidator.medicalSanityCheck(
+        totals,
+        resolvedFoods.map(f => f.name),
+        userContext?.conditions || [],
+        mealType,
+        { caloriesTarget: conditions.calories_target || 2000, mealCount }
+      );
+      if (!sanity.safe) continue;
+      if (
+        conditions.cholesterol_max_mg != null &&
+        totals.total_cholesterol != null &&
+        totals.total_cholesterol > Number(conditions.cholesterol_max_mg) * mealFactor
+      ) {
+        continue;
+      }
+
+      const meal = {
+        dish_id: dish.dish_id,
+        name: dish.name,
+        description: dish.recipe.steps[0] || 'Condition-aware home-style dish.',
+        meal_type: mealType,
+        diet_style: reqDiet,
+        cuisine: dish.cuisine,
+        item_names: portions.map(p => `${p.name} (${p.grams}g ${p.prep_state})`),
+        food_ids: resolvedFoods.map(f => String(f.food_id)).join(','),
+        food_portions: portions,
+        ...totals,
+        insight: dish.recipe.steps.join(' '),
+        condition_score: 10 + (dish.cuisine === reqCuisine ? 2 : 0) + ((totals.total_potassium || 0) / 800),
+      };
+      meal.content_hash = generateContentHash(meal);
+      candidates.push(meal);
+    }
+    if (candidates.length > 0) {
+      const chosen = selectFromCandidates(candidates, userId, dayNumber, mealType, diversityTracker);
+      if (chosen && diversityTracker) {
+        diversityTracker.usedHashes.set(chosen.dish_id, (diversityTracker.usedHashes.get(chosen.dish_id) || 0) + 1);
+      }
+      return chosen;
+    }
+  }
+  return null;
+}
 
 async function buildMealPlan({
   mealType,
@@ -860,17 +1053,32 @@ async function buildMealPlan({
   try {
     let meal = null;
 
-    // ATTEMPT 1: Try database template-based generation.
-    console.log(`[mealCompositionEngine] Trying DB templates for ${mealType}`);
-    meal = await selectMealFromTemplates({
+    // ATTEMPT 1: Curated named dishes with explicit raw/cooked/dry weights & recipes
+    meal = await selectMealFromDishCatalog({
       mealType,
       userId,
       dayNumber,
       dietStyle: userContext.diet_style || 'veg',
       cuisinePreference: userContext.cuisine,
+      userContext,
       conditions,
       diversityTracker,
     });
+
+    // ATTEMPT 2: Try database template-based generation.
+    if (!meal) {
+      console.log(`[mealCompositionEngine] Trying DB templates for ${mealType}`);
+      meal = await selectMealFromTemplates({
+        mealType,
+        userId,
+        dayNumber,
+        dietStyle: userContext.diet_style || 'veg',
+        cuisinePreference: userContext.cuisine,
+        userContext,
+        conditions,
+        diversityTracker,
+      });
+    }
 
     // ATTEMPT 2: Try food-based generation (direct combination).
     if (!meal) {
@@ -955,4 +1163,6 @@ module.exports = {
   seededShuffle,
   attemptMealSelection,
   selectFromCandidates,
+  portionGramsForFood,
+  calculateMealTotals,
 };

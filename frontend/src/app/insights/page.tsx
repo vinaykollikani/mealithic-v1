@@ -33,14 +33,15 @@ interface WeeklyPlanItem {
 interface WeeklyPlanResponse { weekly_stats?: WeeklyStatsRow[]; meal_plan_items?: WeeklyPlanItem[]; }
 
 // ─── Custom chart tooltip ─────────────────────────────────────────────────────
-function CustomTooltip({ active, payload, label }: any) {
+interface TooltipEntry { name?: string; color?: string; value?: number; }
+function CustomTooltip({ active, payload, label }: { active?: boolean; payload?: TooltipEntry[]; label?: string }) {
   if (!active || !payload?.length) return null;
   return (
     <div className="bg-white border border-gray-100 rounded-xl shadow-lg px-3 py-2 text-xs">
       <p className="font-semibold text-gray-700 mb-1">{label}</p>
-      {payload.map((p: any) => (
+      {payload.map((p) => (
         <p key={p.name} style={{ color: p.color }} className="font-medium">
-          {p.name}: {Math.round(p.value)}{p.name === "calories" ? " kcal" : "g"}
+          {p.name}: {Math.round(p.value ?? 0)}{p.name === "calories" ? " kcal" : "g"}
         </p>
       ))}
     </div>
@@ -72,27 +73,39 @@ export default function InsightsPage() {
   const [conditions, setConditions] = useState<Array<{ name?: string; category?: string; severity?: string }>>([]);
   const [goalPercentage, setGoalPercentage] = useState<number>(0);
   const [avgMacros, setAvgMacros] = useState({ calories: 0, protein: 0, carbs: 0, fat: 0 });
+  const [loggedToday, setLoggedToday] = useState<{ count: number; calories: number; protein: number; carbs: number; fat: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // ── All data loading logic unchanged ─────────────────────────────────────
   useEffect(() => {
     async function loadInsights() {
       try {
         setLoading(true);
-        const [explanationRes, weeklyPlanRes] = await Promise.all([
+        const [explanationRes, weeklyPlanRes, loggedRes] = await Promise.all([
           getNutritionExplanation(),
           getWeeklyPlan(),
+          getLoggedMeals().catch(() => null),
         ]);
 
         const explanation = explanationRes as NutritionExplanationResponse;
         const weeklyPlan  = weeklyPlanRes as WeeklyPlanResponse;
 
+        if (loggedRes && typeof loggedRes === 'object') {
+          const lr = loggedRes as { logs?: unknown[]; totals?: { calories?: number; protein?: number; carbs?: number; fat?: number } };
+          setLoggedToday({
+            count: Array.isArray(lr.logs) ? lr.logs.length : 0,
+            calories: Number(lr.totals?.calories || 0),
+            protein: Number(lr.totals?.protein || 0),
+            carbs: Number(lr.totals?.carbs || 0),
+            fat: Number(lr.totals?.fat || 0),
+          });
+        }
+
         const target = explanation?.final_calorie_target || 2000;
         setCalorieTarget(target);
         setConditions(explanation?.active_conditions || []);
 
-        const dayNames = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+        const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
         if (weeklyPlan?.weekly_stats && Array.isArray(weeklyPlan.weekly_stats)) {
           const trend = weeklyPlan.weekly_stats.map(s => ({ day: s.day, calories: s.calories || 0 }));
           setCalorieTrendData(trend);
@@ -125,12 +138,16 @@ export default function InsightsPage() {
             );
             setAvgMacros({ calories: sum.calories / n, protein: sum.protein / n, carbs: sum.carbs / n, fat: sum.fat / n });
 
-            const totalMacroG = (sum.protein + sum.carbs + sum.fat) / n;
-            if (totalMacroG > 0) {
+            // Compute macro distribution by calorie share (4/4/9 kcal per gram), not raw grams
+            const protKcal = (sum.protein / n) * 4;
+            const carbKcal = (sum.carbs   / n) * 4;
+            const fatKcal  = (sum.fat     / n) * 9;
+            const totalMacroKcal = protKcal + carbKcal + fatKcal;
+            if (totalMacroKcal > 0) {
               setMacroData([
-                { name: 'Protein', value: Math.round((sum.protein / n / totalMacroG) * 100), color: '#3B82F6' },
-                { name: 'Carbs',   value: Math.round((sum.carbs   / n / totalMacroG) * 100), color: '#10b981' },
-                { name: 'Fat',     value: Math.round((sum.fat     / n / totalMacroG) * 100), color: '#F97316' },
+                { name: 'Protein', value: Math.round((protKcal / totalMacroKcal) * 100), color: '#3B82F6' },
+                { name: 'Carbs',   value: Math.round((carbKcal / totalMacroKcal) * 100), color: '#10b981' },
+                { name: 'Fat',     value: Math.round((fatKcal  / totalMacroKcal) * 100), color: '#F97316' },
               ]);
             }
 
@@ -207,13 +224,28 @@ export default function InsightsPage() {
               )}
             </header>
 
-            {/* ── Summary macro row (reference-image-style) ───────────────── */}
+            {/* ── Summary macro row ───────────────────────────────────────── */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <StatCard label="Avg Calories" value={avgMacros.calories} unit="kcal" sub={`Target: ${calorieTarget}`} color="border-l-4 border-l-emerald-400" />
               <StatCard label="Avg Protein"  value={avgMacros.protein}  unit="g"    sub="Daily average"              color="border-l-4 border-l-blue-400"    />
               <StatCard label="Avg Carbs"    value={avgMacros.carbs}    unit="g"    sub="Daily average"              color="border-l-4 border-l-amber-400"   />
               <StatCard label="Avg Fat"      value={avgMacros.fat}      unit="g"    sub="Daily average"              color="border-l-4 border-l-orange-400"  />
             </div>
+
+            {loggedToday && (
+              <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div>
+                  <p className="font-semibold text-gray-800">Logged Today</p>
+                  <p className="text-gray-400">{loggedToday.count} meal{loggedToday.count === 1 ? '' : 's'} logged</p>
+                </div>
+                <div className="flex flex-wrap gap-4 font-semibold text-gray-700">
+                  <span>{Math.round(loggedToday.calories)} kcal</span>
+                  <span>P {Math.round(loggedToday.protein)}g</span>
+                  <span>C {Math.round(loggedToday.carbs)}g</span>
+                  <span>F {Math.round(loggedToday.fat)}g</span>
+                </div>
+              </div>
+            )}
 
             {/* ── Goal + Calorie trend row ─────────────────────────────────── */}
             <div className="grid lg:grid-cols-3 gap-5">

@@ -1,102 +1,92 @@
-// backend/src/services/aiChatService.js
-// Migrated from Gemini to Groq API
-
 'use strict';
 
 const { generateAIResponse } = require('./groqService');
 const { supabase } = require('../config/supabase');
+const { evaluateSafetyScreen } = require('./safetyScreenService');
 
 async function chat(userId, question, conversationHistory = []) {
   const [
     { data: profile },
     { data: conditions },
     { data: cr },
+    safety,
   ] = await Promise.all([
-    supabase.from('user_profiles').select('*').eq('id', userId).single(),
-    supabase.from('user_conditions').select('*, conditions(name)').eq('user_id', userId),
-    supabase.from('user_nutrition_constraints').select('constraints_json').eq('user_id', userId).single(),
+    supabase.from('user_profiles').select('*').eq('id', userId).maybeSingle(),
+    supabase.from('user_conditions').select('severity, conditions(name, is_supported)').eq('user_id', userId),
+    supabase.from('user_nutrition_constraints').select('constraints_json').eq('user_id', userId).maybeSingle(),
+    evaluateSafetyScreen(userId),
   ]);
 
   const conditionNames = (conditions || [])
-    .map(uc => uc.conditions?.name)
-    .filter(Boolean)
+    .filter(uc => uc.conditions?.is_supported === true && uc.conditions?.name)
+    .map(uc => `${uc.conditions.name} (${uc.severity || 'moderate'})`)
     .join(', ') || 'none reported';
 
   const constraints = cr?.constraints_json || {};
-  const calorieTarget = constraints.target_calories || 2000;
+  const calorieTarget = constraints.calories_target ?? profile?.calorie_target ?? null;
 
   const systemContext = `
 You are Mealithic's personalized AI nutrition assistant.
 
 User profile:
 - Name: ${profile?.full_name || 'User'}
-- Age: ${profile?.age || 'unknown'}, Gender: ${profile?.gender || 'unknown'}
-- Height: ${profile?.height_cm || 'unknown'} cm, Weight: ${profile?.weight_kg || 'unknown'} kg
-- Goal: ${profile?.goal || 'maintain weight'}
-- Activity level: ${profile?.activity_level || 'moderate'}
-- Daily calorie target: ${calorieTarget} kcal
-- Diet style: ${profile?.diet_style || 'no restriction'}
-- Preferred cuisine: ${Array.isArray(profile?.cuisine) ? profile.cuisine.join(', ') : profile?.cuisine || 'Indian'}
-- Medical conditions: ${conditionNames}
+- Age: ${profile?.age ?? 'unknown'}, Gender: ${profile?.gender || 'unknown'}
+- Height: ${profile?.height_cm ?? 'unknown'} cm, Weight: ${profile?.weight_kg ?? 'unknown'} kg
+- Goal: ${profile?.goal || 'maintain'}
+- Activity level: ${profile?.activity_level || 'unknown'}
+- Daily calorie target: ${calorieTarget != null ? `${calorieTarget} kcal` : 'not calculated yet'}
+- Diet style: ${profile?.diet_style || 'unspecified'}
+- Preferred cuisine: ${profile?.cuisine || 'unspecified'}
+- Supported medical conditions: ${conditionNames}
+- Safety screen status: ${safety.allowed ? 'cleared' : `flagged (${safety.reasons.join(', ')}) — advise consulting a clinician`}
 
-Active constraints:
-${constraints.carbs_max_g ? `- Max carbohydrates: ${constraints.carbs_max_g}g/day` : ''}
-${constraints.sugar_max_g ? `- Max sugar: ${constraints.sugar_max_g}g/day` : ''}
-${constraints.sodium_max_mg ? `- Max sodium: ${constraints.sodium_max_mg}mg/day` : ''}
-${constraints.fat_max_g ? `- Max fat: ${constraints.fat_max_g}g/day` : ''}
-${constraints.fiber_min_g ? `- Min fiber: ${constraints.fiber_min_g}g/day` : ''}
-${constraints.protein_min_g ? `- Min protein: ${constraints.protein_min_g}g/day` : ''}
+Active guideline constraints:
+${constraints.sodium_max_mg != null ? `- Max sodium: < ${constraints.sodium_max_mg} mg/day` : ''}
+${constraints.sodium_ideal_max_mg != null ? `- Ideal sodium: < ${constraints.sodium_ideal_max_mg} mg/day` : ''}
+${constraints.potassium_min_mg != null ? `- Potassium target: ${constraints.potassium_min_mg}–${constraints.potassium_max_mg || 5000} mg/day (only without kidney disease or K+-affecting meds)` : ''}
+${constraints.fiber_min_g != null ? `- Min fiber: >= ${constraints.fiber_min_g} g/day` : ''}
+${constraints.fat_max_g != null ? `- Max total fat: <= ${constraints.fat_max_g} g/day` : ''}
+${constraints.saturated_fat_max_g != null ? `- Max saturated fat: <= ${constraints.saturated_fat_max_g} g/day` : ''}
+${constraints.added_sugar_max_g != null ? `- Max added sugar: < ${constraints.added_sugar_max_g} g/day (never confuse total sugar with added sugar)` : ''}
+${constraints.protein_min_g != null ? `- Protein range: ${constraints.protein_min_g}–${constraints.protein_max_g ?? ''} g/day` : ''}
 
 Guidelines:
-- Personalize advice to this specific user's conditions
-- Be specific, practical, and evidence-based
-- Use Markdown for structure
-- Keep responses under 200 words
-- Ensure food suggestions comply with diet style and constraints
-- Never diagnose or prescribe medications — you are a nutrition guide only
+- Personalize advice to this specific user's profile and verified conditions.
+- If the safety screen is flagged, remind the user to consult a clinician before changing their diet or medications.
+- Be specific, practical, and evidence-based. Keep responses under 200 words using Markdown.
+- Never diagnose or prescribe medications — you are a nutrition guide only.
 `.trim();
 
-  try {
-    // Build full message history for context
-    const messages = [];
-    
-    // Add prior conversation
-    for (const msg of conversationHistory) {
-      messages.push(`${msg.role === 'assistant' ? 'Assistant' : 'User'}: ${msg.content}`);
-    }
-    
-    const fullPrompt = `${systemContext}
+  const historyText = conversationHistory
+    .filter(m => m && typeof m.content === 'string')
+    .map(m => `${m.role === 'assistant' ? 'Assistant' : 'User'}: ${m.content}`)
+    .join('\n');
+
+  const fullPrompt = `${systemContext}
 
 Previous conversation:
-${messages.length > 0 ? messages.join('\n') : '(no prior messages)'}
+${historyText || '(no prior messages)'}
 
 User question: ${question}`;
 
-    const response = await generateAIResponse(fullPrompt, {
-      system: systemContext,
-      temperature: 0.7,
-      max_tokens: 800,
-    });
+  const response = await generateAIResponse(fullPrompt, {
+    system: systemContext,
+    temperature: 0.5,
+    max_tokens: 600,
+  });
 
-    if (!response) {
-      console.warn('[aiChat] Groq response null - using fallback');
-      return {
-        answer: `I'm unable to process your question right now. Based on your profile (${conditionNames}), please follow your prescribed dietary guidelines and consult your nutritionist.`,
-        context: { conditions: conditionNames, calorie_target: calorieTarget, fallback: true },
-      };
-    }
-
+  if (!response) {
     return {
-      answer: response.trim(),
-      context: { conditions: conditionNames, calorie_target: calorieTarget },
-    };
-  } catch (err) {
-    console.error('[aiChat] Error:', err.message);
-    return {
-      answer: `I'm unable to process your question right now. Based on your profile (${conditionNames}), please follow your prescribed dietary guidelines and consult your nutritionist.`,
-      context: { error: true, message: err.message },
+      answer: null,
+      error: 'AI assistant is temporarily unavailable (check GROQ_API_KEY configuration).',
+      context: { conditions: conditionNames, calorie_target: calorieTarget, safety_allowed: safety.allowed, ai_available: false },
     };
   }
+
+  return {
+    answer: response.trim(),
+    context: { conditions: conditionNames, calorie_target: calorieTarget, safety_allowed: safety.allowed, ai_available: true },
+  };
 }
 
 module.exports = { chat };

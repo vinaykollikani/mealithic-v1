@@ -1,6 +1,4 @@
 // utils/cache.js
-// FIX BUG-13: Imported `node-cache` which was NOT in package.json → startup crash
-// FIX BUG-21: Two competing cache implementations — this is now the SINGLE canonical cache
 //             (cacheService.js re-exports from here; do not import node-cache anywhere)
 
 const DEFAULT_TTL_MS = 60 * 60 * 1000; // 1 hour

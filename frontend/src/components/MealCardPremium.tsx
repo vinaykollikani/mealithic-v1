@@ -9,13 +9,11 @@
 
 import React from "react";
 import {
-  Sparkles,
-  Zap,
+  Info,
   ChefHat,
   RotateCw,
   Check,
   Loader2,
-  AlertCircle,
 } from "lucide-react";
 import { FormattedMeal } from "@/lib/mealFormatter";
 
@@ -208,7 +206,7 @@ export function MealCardPremium({
       {/* ─ Why This Works ────────────────────────────────────────────────────── */}
       <div className="px-5 py-4 border-b border-gray-100 bg-emerald-50">
         <div className="flex items-start gap-3">
-          <Sparkles className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+          <Info className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
           <div>
             <h4 className="text-xs font-bold text-emerald-900 uppercase tracking-wider mb-1">
               Why This Works

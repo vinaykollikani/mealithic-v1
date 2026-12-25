@@ -12,22 +12,25 @@ export default function SignupPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
   const router = useRouter();
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
-    
+
     if (password.length < 8) {
       setError("Password must be at least 8 characters long");
       return;
     }
 
+    setLoading(true);
     try {
       await signUp(email, password, name);
       router.push('/onboarding');
-    } catch (err: any) {
-      setError(err?.message || "Failed to create account. Please try again.");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to create account. Please try again.");
+      setLoading(false);
     }
   };
 
@@ -50,7 +53,7 @@ export default function SignupPage() {
           {/* Left Side: Editorial Branding */}
           <div className="hidden md:flex flex-col justify-between p-12 bg-primary text-primary-foreground">
             <div>
-                            <Link href="/">
+              <Link href="/">
                 <Image src={Logo} alt="Logo" width={200} />
               </Link>
 
@@ -58,7 +61,7 @@ export default function SignupPage() {
                 Precision nutrition <br/>for clinical results.
               </h1>
               <p className="text-primary-foreground/80 text-lg max-w-md opacity-90 leading-relaxed">
-                Join the platform where laboratory science meets culinary excellence. Your health journey, curated by experts.
+                Guideline-based meal planning tailored to your profile and health goals.
               </p>
             </div>
           </div>
@@ -66,7 +69,7 @@ export default function SignupPage() {
           <div className="p-6 md:p-10 flex flex-col justify-center bg-card">
             <div className="mb-8">
               <h2 className="font-poppins text-3xl font-bold text-foreground mb-2">Create Account</h2>
-              <p className="text-muted-foreground font-medium">Start your personalized health narrative.</p>
+              <p className="text-muted-foreground font-medium">Start your personalized nutrition plan.</p>
             </div>
 
             {error && (
@@ -82,7 +85,7 @@ export default function SignupPage() {
                   <input 
                     className="w-full px-4 py-3.5 bg-background border border-border rounded-xl focus:ring-2 focus:ring-ring focus:border-transparent text-foreground placeholder:text-muted-foreground/60 transition-all outline-none" 
                     id="full_name" 
-                    placeholder="Johnathan Doe" 
+                    placeholder="Alex Morgan" 
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
@@ -96,7 +99,7 @@ export default function SignupPage() {
                   <input 
                     className="w-full px-4 py-3.5 bg-background border border-border rounded-xl focus:ring-2 focus:ring-ring focus:border-transparent text-foreground placeholder:text-muted-foreground/60 transition-all outline-none" 
                     id="email" 
-                    placeholder="name@clinical.com" 
+                    placeholder="name@example.com" 
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -112,6 +115,7 @@ export default function SignupPage() {
                     id="password" 
                     placeholder="••••••••" 
                     type="password"
+                    minLength={8}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
@@ -120,11 +124,12 @@ export default function SignupPage() {
               </div>
               <div className="pt-4">
                 <button 
-                  className="w-full bg-primary text-primary-foreground font-bold py-4 rounded-xl editorial-shadow btn-inner-glow hover:bg-primary/90 transition-colors flex items-center justify-center gap-2 group" 
+                  className="w-full bg-primary text-primary-foreground font-bold py-4 rounded-xl editorial-shadow btn-inner-glow hover:bg-primary/90 transition-colors flex items-center justify-center gap-2 group disabled:opacity-60" 
                   type="submit"
+                  disabled={loading}
                 >
-                  Create Account
-                  <span className="material-symbols-outlined text-xl group-hover:translate-x-1 transition-transform">arrow_forward</span>
+                  {loading ? "Creating Account…" : "Create Account"}
+                  {!loading && <span className="material-symbols-outlined text-xl group-hover:translate-x-1 transition-transform">arrow_forward</span>}
                 </button>
               </div>
             </form>

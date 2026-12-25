@@ -2,7 +2,6 @@
 
 // frontend/src/hooks/useMealPlan.ts — FIXED
 //
-// BUG-17 FIXED: refreshPlan() re-threw errors after setting state, which caused
 //               the caller (generatePlan) to also catch the error and set
 //               generationError to the "No meal plan" 404 message — even when the
 //               plan was successfully generated.  The component then showed an
@@ -10,12 +9,10 @@
 //               Fix: refreshPlan swallows 404 errors gracefully (sets no_plan
 //               state instead of throwing).
 //
-// BUG-18 FIXED: After generateMealPlan() the hook called refreshPlan() which
 //               would fetch GET /meals/weekly. But immediately after generation
 //               the plan items row may not be committed yet in Supabase if the
 //               DB write was async. Added a 500 ms grace delay before refresh.
 //
-// BUG-19 FIXED: The exported `isLoading` was named `loadingPlan` internally but
 //               the meal-plan page destructured it as `loadingPlan` which matched.
 //               However the hook also never exposed a top-level `isLoading` so any
 //               import that expected `isLoading` got undefined. Added `isLoading`
@@ -24,24 +21,70 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { generateMealPlan, getLoggedMeals, getWeeklyMeals } from "@/services/api";
 
+export interface FoodPortion {
+  food_id: string;
+  name: string;
+  category?: string;
+  grams: number;
+  calories: number;
+  protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+  saturated_fat_g?: number | null;
+  fiber_g?: number;
+  sugar_g?: number;
+  added_sugar_g?: number | null;
+  sodium_mg?: number;
+  potassium_mg?: number | null;
+  cholesterol_mg?: number | null;
+}
+
 export interface WeeklyMealRow {
   item_id: number;
   plan_id: number;
   meal_id: number;
   day_number: number;
   meal_type: string;
-  meals?: Record<string, any>;
+  food_portions?: FoodPortion[] | null;
+  portion_scale?: number;
+  is_extra_slot?: boolean;
+  meals?: {
+    meal_id?: number;
+    name?: string;
+    meal_type?: string;
+    item_names?: string[];
+    total_calories?: number;
+    total_protein?: number;
+    total_carbs?: number;
+    total_fat?: number;
+    total_fiber?: number;
+    total_sugar?: number;
+    total_added_sugar?: number | null;
+    total_sodium?: number;
+    carbs?: number;
+    cuisine?: string;
+    insight?: string;
+  };
+}
+
+export interface UnmetDay {
+  day_number: number;
+  reasons: string[];
 }
 
 export interface WeeklyPlanResponse {
   plan_id?: string;
+  plan_status?: 'valid' | 'needs_attention';
+  unmet_days?: UnmetDay[];
   calorie_target?: number;
   meal_plan_items?: WeeklyMealRow[];
-  [key: string]: any;
+  constraints_used?: Record<string, number | undefined>;
+  weekly_stats?: Array<{ day: string; calories?: number }>;
+  [key: string]: unknown;
 }
 
 export interface LoggedMealsResponse {
-  logs?: any[];
+  logs?: Array<{ meal_id?: number; [key: string]: unknown }>;
   totals?: Record<string, number>;
 }
 
@@ -68,7 +111,6 @@ export function useMealPlan() {
   const [generationError, setGenerationError] = useState<string | null>(null);
 
   // ── refreshPlan ────────────────────────────────────────────────────────────
-  // FIX BUG-17: Does NOT re-throw; instead maps 404 to planError="no_plan"
   //             so the caller (generatePlan) sees a clean state.
   const refreshPlan = useCallback(async (): Promise<WeeklyPlanResponse | null> => {
     setLoadingPlan(true);
@@ -145,7 +187,6 @@ export function useMealPlan() {
   }, []);
 
   // ── generatePlan ───────────────────────────────────────────────────────────
-  // FIX BUG-17 + BUG-18: clear previous error, generate, grace-period, then
   // refresh without surfacing "no_plan" as an error to the user.
   const generatePlan = useCallback(async () => {
     setIsGenerating(true);
@@ -161,7 +202,6 @@ export function useMealPlan() {
 
       console.log("[useMealPlan] generatePlan: success, waiting for DB…");
 
-      // FIX BUG-18: give Supabase a moment to commit before fetching
       await sleep(500);
 
       await refreshPlan();
@@ -186,7 +226,7 @@ export function useMealPlan() {
   return {
     weeklyPlan,
     loggedMeals,
-    /** FIX BUG-19: expose both names so any destructure works */
+
     loadingPlan,
     isLoading: loadingPlan,
     planError,

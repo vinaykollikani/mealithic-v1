@@ -6,6 +6,7 @@ const { supabase } = require('../config/supabase');
 const mealController = require('../controllers/mealController');
 const MealPlanController = require('../controllers/MealPlanController');
 const { summarizePlan } = require('../services/mealOrchestrator');
+const { mealGenLimiter } = require('../middleware/rateLimiter');
 const { sendSuccess, sendError, asyncHandler } = require('../utils/responseHandler');
 
 const authModule = require('../middleware/authMiddleware');
@@ -74,6 +75,7 @@ async function getPlanItems(planId) {
         total_fat,
         total_fiber,
         total_sugar,
+        total_added_sugar,
         total_sodium,
         cuisine,
         diet_style,
@@ -88,8 +90,7 @@ async function getPlanItems(planId) {
   return items || [];
 }
 
-router.post('/generate', (req, res) => mealController.generatePlan(req, res));
-router.get('/debug-context', (req, res) => mealController.getDebugContext(req, res));
+router.post('/generate', mealGenLimiter, (req, res) => mealController.generatePlan(req, res));
 router.get('/plan', (req, res) => MealPlanController.getLatestPlan(req, res));
 
 router.get('/weekly', asyncHandler(async (req, res) => {
@@ -119,28 +120,30 @@ router.get('/weekly', asyncHandler(async (req, res) => {
 
 router.post('/log', asyncHandler(async (req, res) => {
   const userId = req.user.id;
-  const { meal_id } = req.body;
+  const mealId = Number.parseInt(req.body?.meal_id, 10);
 
-  if (!meal_id) {
-    return sendError(res, 'meal_id is required', 400);
+  if (!Number.isInteger(mealId) || mealId <= 0) {
+    return sendError(res, 'Valid numeric meal_id is required', 400);
   }
 
   const { data: meal, error: mealError } = await supabase
     .from('meals')
     .select('meal_id, total_calories, total_protein, total_carbs, total_fat')
-    .eq('meal_id', meal_id)
+    .eq('meal_id', mealId)
     .maybeSingle();
 
-  if (mealError || !meal) {
+  if (mealError) throw new Error(mealError.message);
+  if (!meal) {
     return sendError(res, 'Meal not found', 404);
   }
 
+  const nowIso = new Date().toISOString();
   const { data: log, error: logError } = await supabase
     .from('user_meal_logs')
     .insert({
       user_id: userId,
       meal_id: meal.meal_id,
-      logged_date: new Date().toISOString(),
+      logged_date: nowIso,
       calories: meal.total_calories || 0,
       protein: meal.total_protein || 0,
       carbs: meal.total_carbs || 0,
@@ -150,6 +153,9 @@ router.post('/log', asyncHandler(async (req, res) => {
     .single();
 
   if (logError) {
+    if (logError.code === '23505') {
+      return sendError(res, 'Meal already logged today', 409);
+    }
     throw new Error(logError.message);
   }
 
@@ -158,17 +164,16 @@ router.post('/log', asyncHandler(async (req, res) => {
 
 router.get('/logged', asyncHandler(async (req, res) => {
   const userId = req.user.id;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const tomorrow = new Date(today);
-  tomorrow.setDate(tomorrow.getDate() + 1);
+  const now = new Date();
+  const todayUtc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const tomorrowUtc = new Date(todayUtc.getTime() + 86400000);
 
   const { data: logs, error } = await supabase
     .from('user_meal_logs')
     .select('id, meal_id, logged_date, calories, protein, carbs, fat')
     .eq('user_id', userId)
-    .gte('logged_date', today.toISOString())
-    .lt('logged_date', tomorrow.toISOString())
+    .gte('logged_date', todayUtc.toISOString())
+    .lt('logged_date', tomorrowUtc.toISOString())
     .order('logged_date', { ascending: true });
 
   if (error) {

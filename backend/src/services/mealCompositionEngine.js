@@ -35,13 +35,10 @@ const crypto = require('crypto');
 const { supabase } = require('../config/supabase');
 const cache = require('../utils/cache');
 const { generateContentHash } = require('../utils/hashUtils');
-const fs = require('fs');
-const path = require('path');
-
 function logToFile(msg) {
-  const logPath = path.join(process.cwd(), 'generation_debug.log');
-  const timestamp = new Date().toISOString();
-  fs.appendFileSync(logPath, `[${timestamp}] ${msg}\n`);
+  if (process.env.DEBUG_MEAL_GEN === '1') {
+    console.debug(`[mealCompositionEngine] ${msg}`);
+  }
 }
 const conditionValidator = require('./conditionValidator');
 const { applyConstraintFilter } = require('./mealEngine');
@@ -267,6 +264,24 @@ async function mapTemplateFoodsForConditions(template, conditions = {}, strictVa
 
 // ─── Calculate meal totals ────────────────────────────────────────────────────
 
+// Serving size (grams) applied to per-100g USDA rows so meal totals reflect realistic portions.
+function portionGramsForFood(food) {
+  const tags = Array.isArray(food.food_tags) ? food.food_tags.map(t => String(t).toLowerCase()) : [];
+  if (!tags.includes('per_100g')) return 100; // Non-USDA custom rows are treated as 1 serving
+  const name = String(food.name || '').toLowerCase();
+  const cat = String(food.category || '').toLowerCase();
+  if (name.includes('chia') || name.includes('flaxseed')) return 15;
+  if (name.includes('almonds') || name.includes('walnuts') || name.includes('nuts')) return 25;
+  if (name.includes('avocado')) return 60;
+  if (name.includes('bread')) return 60;
+  if (cat === 'breakfast' && name.includes('dry')) return 50;
+  if (cat === 'staple') return 150;
+  if (cat === 'protein') return 120;
+  if (cat === 'vegetable') return 120;
+  if (cat === 'snack' || cat === 'side') return 100;
+  return 100;
+}
+
 function calculateMealTotals(foodItems) {
   if (!foodItems || foodItems.length === 0) {
     return {
@@ -274,32 +289,72 @@ function calculateMealTotals(foodItems) {
       total_protein: 0,
       total_carbs: 0,
       total_fat: 0,
+      total_saturated_fat: null,
       total_fiber: 0,
       total_sugar: 0,
+      total_added_sugar: null,
       total_sodium: 0,
+      total_potassium: null,
     };
   }
 
-  return foodItems.reduce(
-    (acc, food) => ({
-      total_calories: acc.total_calories + Number(food.calories || 0),
-      total_protein: acc.total_protein + Number(food.protein_g || 0),
-      total_carbs: acc.total_carbs + Number(food.carbs_g || 0),
-      total_fat: acc.total_fat + Number(food.fat_g || 0),
-      total_fiber: acc.total_fiber + Number(food.fiber_g || 0),
-      total_sugar: acc.total_sugar + Number(food.sugar_g || 0),
-      total_sodium: acc.total_sodium + Number(food.sodium_mg || 0),
-    }),
+  let hasUnknownAddedSugar = false;
+  let hasUnknownSatFat = false;
+  let hasUnknownPotassium = false;
+
+  const totals = foodItems.reduce(
+    (acc, food) => {
+      const scale = portionGramsForFood(food) / 100;
+      if (food.added_sugar_g === null || food.added_sugar_g === undefined) {
+        hasUnknownAddedSugar = true;
+      }
+      if (food.saturated_fat_g === null || food.saturated_fat_g === undefined) {
+        hasUnknownSatFat = true;
+      }
+      if (food.potassium_mg === null || food.potassium_mg === undefined) {
+        hasUnknownPotassium = true;
+      }
+      return {
+        total_calories:      acc.total_calories      + Number(food.calories || 0) * scale,
+        total_protein:       acc.total_protein       + Number(food.protein_g || 0) * scale,
+        total_carbs:         acc.total_carbs         + Number(food.carbs_g || 0) * scale,
+        total_fat:           acc.total_fat           + Number(food.fat_g || 0) * scale,
+        total_saturated_fat: acc.total_saturated_fat + Number(food.saturated_fat_g || 0) * scale,
+        total_fiber:         acc.total_fiber         + Number(food.fiber_g || 0) * scale,
+        total_sugar:         acc.total_sugar         + Number(food.sugar_g || 0) * scale,
+        total_added_sugar:   acc.total_added_sugar   + Number(food.added_sugar_g || 0) * scale,
+        total_sodium:        acc.total_sodium        + Number(food.sodium_mg || 0) * scale,
+        total_potassium:     acc.total_potassium     + Number(food.potassium_mg || 0) * scale,
+      };
+    },
     {
       total_calories: 0,
       total_protein: 0,
       total_carbs: 0,
       total_fat: 0,
+      total_saturated_fat: 0,
       total_fiber: 0,
       total_sugar: 0,
+      total_added_sugar: 0,
       total_sodium: 0,
+      total_potassium: 0,
     }
   );
+
+  const round1 = v => Math.round(v * 10) / 10;
+  return {
+    total_calories:      Math.round(totals.total_calories),
+    total_protein:       round1(totals.total_protein),
+    total_carbs:         round1(totals.total_carbs),
+    total_fat:           round1(totals.total_fat),
+    total_saturated_fat: hasUnknownSatFat ? null : round1(totals.total_saturated_fat),
+    total_fiber:         round1(totals.total_fiber),
+    total_sugar:         round1(totals.total_sugar),
+    // Never substitute total sugar_g for added sugar; NULL means unknown.
+    total_added_sugar:   hasUnknownAddedSugar ? null : round1(totals.total_added_sugar),
+    total_sodium:        round1(totals.total_sodium),
+    total_potassium:     hasUnknownPotassium ? null : round1(totals.total_potassium),
+  };
 }
 
 // ─── Build meal from template ─────────────────────────────────────────────────
@@ -428,6 +483,7 @@ async function attemptMealSelection({
   userId,
   dayNumber,
   mealType,
+  userContext,
   conditions,
   diversityTracker,
   strictMode,
@@ -447,7 +503,7 @@ async function attemptMealSelection({
   for (const template of shuffled) {
     if (candidates.length >= 10) break;
 
-    const meal = await buildMealFromTemplate(template, dietStyle, null, conditions, strictMode);
+    const meal = await buildMealFromTemplate(template, dietStyle, userContext, conditions, strictMode);
     if (!meal) continue;
 
     if (strictMode && meal.condition_violations && meal.condition_violations.length > 0) {
@@ -495,6 +551,7 @@ async function selectMealFromTemplates({
   dayNumber,
   dietStyle,
   cuisinePreference,
+  userContext = null,
   conditions = {},
   diversityTracker = null,
 }) {
@@ -511,7 +568,7 @@ async function selectMealFromTemplates({
 
     // ATTEMPT 1: Strict diversity + strict conditions
     let candidates = await attemptMealSelection({
-      templates, dietStyle, userId, dayNumber, mealType, conditions,
+      templates, dietStyle, userId, dayNumber, mealType, userContext, conditions,
       diversityTracker, strictMode: true, relax: { diversity: false, conditions: false },
     });
 
@@ -522,30 +579,23 @@ async function selectMealFromTemplates({
 
     // ATTEMPT 2: Relax diversity, keep strict conditions
     candidates = await attemptMealSelection({
-      templates, dietStyle, userId, dayNumber, mealType, conditions,
+      templates, dietStyle, userId, dayNumber, mealType, userContext, conditions,
       diversityTracker: null, strictMode: true, relax: { diversity: true, conditions: false },
     });
 
     if (candidates.length >= 5) {
       return selectFromCandidates(candidates, userId, dayNumber, mealType, diversityTracker);
     }
-    console.log(`[mealCompositionEngine] Attempt 2: ${candidates.length} — softening conditions`);
-
-    // ATTEMPT 3: Relax both
-    candidates = await attemptMealSelection({
-      templates, dietStyle, userId, dayNumber, mealType, conditions,
-      diversityTracker: null, strictMode: false, relax: { diversity: true, conditions: true },
-    });
+    console.log(`[mealCompositionEngine] Attempt 2: ${candidates.length} — softening diversity/count threshold`);
 
     if (candidates.length >= 1) {
       return selectFromCandidates(candidates, userId, dayNumber, mealType, diversityTracker);
     }
-    console.log(`[mealCompositionEngine] Attempt 3: ${candidates.length} — trying safe fallback templates`);
 
-    // ATTEMPT 4: Safe fallback templates
+    // ATTEMPT 3: Safe fallback templates (still run through condition check)
     const safeTemplates = templates.filter(t => t.is_safe_fallback === true);
-    if (safeTemplates.length > 0) {
-      const fallback = await buildMealFromTemplate(safeTemplates[0], dietStyle, null, conditions, false);
+    for (const st of safeTemplates) {
+      const fallback = await buildMealFromTemplate(st, dietStyle, userContext, conditions, false);
       if (fallback) {
         console.log('[mealCompositionEngine] Using safe fallback template:', fallback.name);
         return fallback;
@@ -594,6 +644,12 @@ async function insertMeal(mealData) {
   delete payload.condition_violations; // Runtime only
   delete payload.template_id;          // meals table has no template_id column
   delete payload.description;          // meals table has no description column
+  delete payload.total_saturated_fat;  // Runtime only (not a column on public.meals)
+  delete payload.total_potassium;      // Runtime only (not a column on public.meals)
+  payload.total_calories = Math.round(Number(payload.total_calories || 0));
+  if (payload.total_added_sugar === undefined) {
+    payload.total_added_sugar = null;
+  }
 
   // meals.cuisine is TEXT (not text[]) — flatten array to string if needed
   if (Array.isArray(payload.cuisine)) {
@@ -868,6 +924,7 @@ async function buildMealPlan({
       dayNumber,
       dietStyle: userContext.diet_style || 'veg',
       cuisinePreference: userContext.cuisine,
+      userContext,
       conditions,
       diversityTracker,
     });

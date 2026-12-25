@@ -1,69 +1,16 @@
 'use strict';
 
-const crypto = require('crypto');
-const fs = require('fs');
-const path = require('path');
 const { buildConstraints } = require('./ruleEngineService');
 const { buildMealPlan, normalizeDietStyle } = require('./mealCompositionEngine');
 const { generateInsightsForPlan } = require('./aiMealService');
 const { supabase } = require('../config/supabase');
 const cache = require('../utils/cache');
-const { generateContentHash } = require('../utils/hashUtils');
 
 function logToFile(msg) {
-  const logPath = path.join(process.cwd(), 'generation_debug.log');
-  const timestamp = new Date().toISOString();
-  fs.appendFileSync(logPath, `[${timestamp}] ${msg}\n`);
+  if (process.env.DEBUG_MEAL_GEN === '1') {
+    console.debug(`[orchestrator] ${msg}`);
+  }
 }
-
-// ─── Emergency fallback meals ─────────────────────────────────────────────────
-
-const EMERGENCY_MEALS = {
-  breakfast: {
-    name: 'Oats & Banana Morning Plate',
-    item_names: ['Oats', 'Banana', 'Milk'],
-    total_calories: 350,
-    total_protein: 12,
-    total_carbs: 55,
-    total_fat: 8,
-    total_fiber: 6,
-    total_sugar: 18,
-    total_sodium: 80,
-  },
-  lunch: {
-    name: 'Dal Tadka & Brown Rice Nourish Bowl',
-    item_names: ['Brown Rice', 'Dal Tadka', 'Mixed Veg Sabzi'],
-    total_calories: 520,
-    total_protein: 18,
-    total_carbs: 72,
-    total_fat: 14,
-    total_fiber: 8,
-    total_sugar: 6,
-    total_sodium: 450,
-  },
-  dinner: {
-    name: 'Paneer Curry & Whole Wheat Comfort Plate',
-    item_names: ['Whole Wheat Roti', 'Paneer Curry', 'Green Salad'],
-    total_calories: 480,
-    total_protein: 22,
-    total_carbs: 50,
-    total_fat: 18,
-    total_fiber: 7,
-    total_sugar: 5,
-    total_sodium: 400,
-  },
-  snack: {
-    name: 'Roasted Chana Energy Snack',
-    item_names: ['Roasted Chana', 'Buttermilk'],
-    total_calories: 180,
-    total_protein: 10,
-    total_carbs: 22,
-    total_fat: 4,
-    total_fiber: 5,
-    total_sugar: 4,
-    total_sodium: 120,
-  },
-};
 
 const MEAL_TYPES_BY_FREQUENCY = {
   2: ['lunch', 'dinner'],
@@ -77,123 +24,6 @@ function getMealTypes(frequency) {
   const value = Math.min(Math.max(Number.parseInt(frequency, 10) || 3, 2), 6);
   return MEAL_TYPES_BY_FREQUENCY[value] || MEAL_TYPES_BY_FREQUENCY[3];
 }
-
-function canonicalMealType(mealType) {
-  return String(mealType || '').includes('snack') ? 'snack' : mealType;
-}
-
-// ─── insertEmergencyMeal ──────────────────────────────────────────────────────
-
-/**
- * Insert or fetch emergency meal. NEVER throws. Always returns meal or null.
- *
- * FIX BUG-2: content_hash is now included in the upsert payload.
- * Previously `delete insertPayload.content_hash` stripped it, so the row was
- * stored without a hash and the ON CONFLICT clause never fired → duplicate rows
- * on every retry → unique-constraint 500 errors.
- */
-async function insertEmergencyMeal(mealType, dietStyle) {
-  const base = EMERGENCY_MEALS[canonicalMealType(mealType)] || EMERGENCY_MEALS.lunch;
-  const normalizedDietStyle = normalizeDietStyle(dietStyle);
-
-  // meals.cuisine is TEXT — use string, not array
-  // meals.food_ids is TEXT — use empty string, not []
-  const mealData = {
-    ...base,
-    meal_type: mealType,
-    diet_style: normalizedDietStyle,
-    cuisine: 'indian',
-    food_ids: '',
-  };
-
-  const emergencyContentHash = generateContentHash({ ...mealData, food_ids: [] });
-
-  // 1. Check in-process cache
-  const cachedMeal = cache.get(`meal_hash:${emergencyContentHash}`);
-  if (cachedMeal) {
-    console.log(`[orchestrator] Cache HIT for emergency meal: ${emergencyContentHash.slice(0, 12)}`);
-    return cachedMeal;
-  }
-
-  const payload = { ...mealData };
-
-  async function getExistingEmergency() {
-    const { data, error } = await supabase
-      .from('meals')
-      .select('*')
-      .eq('meal_type', payload.meal_type)
-      .eq('diet_style', payload.diet_style)
-      .eq('food_ids', payload.food_ids)
-      .limit(1);
-
-    if (error) {
-      console.warn('[orchestrator] Emergency natural-key lookup failed:', error.message);
-      return null;
-    }
-
-    return Array.isArray(data) && data.length > 0 ? data[0] : null;
-  }
-
-  try {
-    // 2. Check DB by content_hash first (avoids duplicate inserts)
-    const { data: existing } = await supabase
-      .from('meals')
-      .select('*')
-      .eq('content_hash', emergencyContentHash)
-      .maybeSingle();
-
-    if (existing) {
-      console.log(`[orchestrator] Emergency meal already in DB: meal_id=${existing.meal_id}`);
-      cache.set(`meal_hash:${emergencyContentHash}`, existing, 24 * 60 * 60 * 1000);
-      return existing;
-    }
-
-    const existingByNaturalKey = await getExistingEmergency();
-    if (existingByNaturalKey) {
-      console.log(`[orchestrator] Emergency meal already in DB by natural key: meal_id=${existingByNaturalKey.meal_id}`);
-      cache.set(`meal_hash:${emergencyContentHash}`, existingByNaturalKey, 24 * 60 * 60 * 1000);
-      return existingByNaturalKey;
-    }
-
-    // 3. Insert new emergency meal
-    const { data, error } = await supabase
-      .from('meals')
-      .insert(payload)
-      .select('*')
-      .single();
-
-    if (error) {
-      if (error.code === '23505') {
-        const existingAfterConflict = await getExistingEmergency();
-        if (existingAfterConflict) {
-          console.log(`[orchestrator] Emergency meal recovered after unique conflict: meal_id=${existingAfterConflict.meal_id}`);
-          cache.set(`meal_hash:${emergencyContentHash}`, existingAfterConflict, 24 * 60 * 60 * 1000);
-          return existingAfterConflict;
-        }
-      }
-
-      logToFile(`insertEmergencyMeal ERROR: ${error.message} (code: ${error.code})`);
-      console.error('[orchestrator] Emergency meal insert failed:', {
-        code: error?.code,
-        message: error?.message,
-      });
-      return null;
-    }
-
-    if (data) {
-      logToFile(`insertEmergencyMeal SUCCESS: meal_id=${data.meal_id}`);
-      console.log(`[orchestrator] Emergency meal inserted: meal_id=${data.meal_id}`);
-      cache.set(`meal_hash:${emergencyContentHash}`, data, 24 * 60 * 60 * 1000);
-      return data;
-    }
-  } catch (err) {
-    console.error('[orchestrator] insertEmergencyMeal exception:', err.message);
-  }
-
-  return null;
-}
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function emptyMealBuckets() {
   return { breakfast: [], lunch: [], dinner: [], snacks: [] };
@@ -226,6 +56,9 @@ function publicMeal(meal, item = {}) {
     total_fat: Number(meal.total_fat || 0),
     total_fiber: Number(meal.total_fiber || 0),
     total_sugar: Number(meal.total_sugar || 0),
+    total_added_sugar: meal.total_added_sugar === null || meal.total_added_sugar === undefined
+      ? null
+      : Number(meal.total_added_sugar),
     total_sodium: Number(meal.total_sodium || 0),
     cuisine: meal.cuisine || [],
     diet_style: meal.diet_style || '',
@@ -241,6 +74,11 @@ function addNutrition(total, meal) {
   total.fiber += Number(meal.total_fiber || 0);
   total.sugar += Number(meal.total_sugar || 0);
   total.sodium += Number(meal.total_sodium || 0);
+  if (meal.total_added_sugar === null || meal.total_added_sugar === undefined) {
+    total.added_sugar = null;
+  } else if (total.added_sugar !== null) {
+    total.added_sugar += Number(meal.total_added_sugar);
+  }
 }
 
 function summarizePlan(items, calorieTarget) {
@@ -252,8 +90,9 @@ function summarizePlan(items, calorieTarget) {
     fat: 0,
     fiber: 0,
     sugar: 0,
+    added_sugar: 0,
     sodium: 0,
-    calorieTarget: calorieTarget || 2000,
+    calorieTarget: calorieTarget || null,
   };
 
   for (const item of items) {
@@ -265,7 +104,9 @@ function summarizePlan(items, calorieTarget) {
   }
 
   for (const key of Object.keys(totalNutrition)) {
-    totalNutrition[key] = Math.round(totalNutrition[key] * 10) / 10;
+    if (typeof totalNutrition[key] === 'number') {
+      totalNutrition[key] = Math.round(totalNutrition[key] * 10) / 10;
+    }
   }
 
   return { meals, totalNutrition };
@@ -291,6 +132,7 @@ async function loadPlanItems(planId) {
         total_fat,
         total_fiber,
         total_sugar,
+        total_added_sugar,
         total_sodium,
         cuisine,
         diet_style,
@@ -467,59 +309,34 @@ async function generateMealPlan(userId) {
   let fallbackCount = 0;
   let normalCount = 0;
 
+  if (!foodsAvailable) {
+    throw new Error('Foods database is empty. Seed the foods table before generating a meal plan.');
+  }
+
   for (let day = 1; day <= 7; day += 1) {
-    // Run all meal-type slots for this day in parallel
     const dayResults = await Promise.all(
       mealTypes.map(async (mealType) => {
-        let meal = null;
-        let isFallback = false;
         try {
-          if (foodsAvailable) {
-            console.log(`[orchestrator] Building ${mealType} for day ${day}...`, {
-              conditions: userContext.conditions.map(c => c.name || c)
-            });
-            meal = await buildMealPlan({
-              mealType,
-              userId,
-              dayNumber: day,
-              userContext,
-              conditions: constraints,
-              diversityTracker,
-            });
-            if (!meal) {
-              console.warn(`[orchestrator] buildMealPlan returned null for ${mealType} day ${day}`);
-            } else {
-              normalCount++;
-            }
-          } else {
-            console.log(`[orchestrator] foods unavailable, using emergency for ${mealType} day ${day}`);
-            isFallback = true;
-          }
-
-          if (!meal) {
-            logToFile(`buildMealPlan returned null for day ${day}, ${mealType}. Triggering emergency fallback.`);
-            console.warn(`[orchestrator] buildMealPlan returned null for day ${day}, ${mealType}. Triggering emergency fallback.`);
-            try {
-              meal = await insertEmergencyMeal(mealType, dietStyle);
-              if (meal) {
-                isFallback = true;
-                fallbackCount++;
-                console.log(`[orchestrator] Emergency meal used for ${mealType}`);
-              } else {
-                console.error(`[orchestrator] FAILED to even insert emergency meal for ${mealType}`);
-              }
-            } catch (err) {
-              console.error('[orchestrator] Emergency fallback failed:', err.message);
-            }
-          }
-
+          console.log(`[orchestrator] Building ${mealType} for day ${day}...`, {
+            conditions: userContext.conditions.map(c => c.name || c),
+          });
+          const meal = await buildMealPlan({
+            mealType,
+            userId,
+            dayNumber: day,
+            userContext,
+            conditions: constraints,
+            diversityTracker,
+          });
           if (meal && meal.meal_id) {
+            normalCount++;
             logToFile(`Added meal ${meal.name} (ID: ${meal.meal_id}) for day ${day}, ${mealType}`);
             return { plan_id: plan.plan_id, meal_id: meal.meal_id, day_number: day, meal_type: mealType };
           }
-
-          console.error(`[orchestrator] Meal generation failed for ${mealType} day ${day}`);
+          fallbackCount++;
+          console.error(`[orchestrator] No compliant meal could be generated for ${mealType} day ${day}`);
         } catch (err) {
+          fallbackCount++;
           console.error(`[orchestrator] Error for ${mealType} day ${day}:`, err.message);
         }
         return null;
@@ -534,22 +351,15 @@ async function generateMealPlan(userId) {
   console.log('[orchestrator] Meal generation complete:', {
     total_meals: pendingItems.length,
     normal_meals: normalCount,
-    fallback_meals: fallbackCount,
-    fallback_percentage: pendingItems.length > 0 ? Math.round((fallbackCount / pendingItems.length) * 100) : 0,
+    failed_slots: fallbackCount,
   });
 
-  if (fallbackCount > (pendingItems.length / 2)) {
-    console.error('[orchestrator] WARNING: >50% of meals are fallback (normal generation failed)');
-  }
-
   if (pendingItems.length === 0) {
-    // BUG-FIX: Previously returned a success-shaped object with meals_generated:0,
-    // which the controller treated as success and the frontend showed no error.
-    // Now throw so the 500 path is hit and the frontend sees a real error message.
+    await supabase.from('meal_plans').delete().eq('plan_id', plan.plan_id);
     const errMsg = [
       `All ${mealTypes.length * 7} meal generation attempts failed (0 meals saved).`,
       `diet=${dietStyle}, freq=${mealFrequency}.`,
-      'Check: AI/Groq reachable? meal_templates table populated? foods table populated?',
+      'Check that meal_templates and foods tables are seeded and match the user conditions.',
     ].join(' ');
     logToFile(`FATAL: ${errMsg}`);
     console.error('[orchestrator] FATAL —', errMsg);

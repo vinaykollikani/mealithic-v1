@@ -1,6 +1,7 @@
 // backend/src/middleware/rateLimiter.js
-// Per-user rate limiters for expensive AI endpoints.
-// In development (NODE_ENV !== 'production') limits are relaxed significantly.
+// Per-user rate limiters for API and expensive AI endpoints.
+
+'use strict';
 
 const rateLimit = require('express-rate-limit');
 
@@ -12,22 +13,19 @@ const generalLimiter = rateLimit({
   max: isDev ? 300 : 100,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: 'Too many requests, please try again later.' },
+  message: { success: false, error: 'Too many requests, please try again later.' },
   keyGenerator: (req) => req.user?.id || req.ip,
-  trust: false,
 });
 
 // AI endpoint limiter — 10 requests per minute per user
 const aiLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: 100,
+  max: 10,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: 'AI request limit reached. Please wait a minute before trying again.' },
+  message: { success: false, error: 'AI request limit reached (10/min). Please wait a minute before trying again.' },
   keyGenerator: (req) => req.user?.id || req.ip,
-  // Skip if user is not identified (protect middleware runs first)
   skip: (req) => !req.user?.id,
-  trust: false,
 });
 
 // Meal generation limiter — 5 plans/hour in production, 100/hour in dev
@@ -36,11 +34,9 @@ const mealGenLimiter = rateLimit({
   max: isDev ? 100 : 5,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: 'Meal plan generation limit reached. Please wait before generating again.' },
+  message: { success: false, error: 'Meal plan generation limit reached. Please wait before generating again.' },
   keyGenerator: (req) => req.user?.id || req.ip,
-  // In dev, bypass entirely so hot-reloads never get stuck
-  skip: (req) => isDev || !req.user?.id,
-  trust: false,
+  skip: (req) => !req.user?.id,
 });
 
 module.exports = { generalLimiter, aiLimiter, mealGenLimiter };

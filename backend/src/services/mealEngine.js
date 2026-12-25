@@ -32,40 +32,57 @@ function getRandomExcluding(arr, usedIds = []) {
 }
 
 function sumMacros(items) {
-  return items.reduce(
-    (acc, item) => ({
-      total_calories: acc.total_calories + (item.calories  || 0),
-      total_protein:  acc.total_protein  + (item.protein_g || 0),
-      total_carbs:    acc.total_carbs    + (item.carbs_g   || 0),
-      total_fat:      acc.total_fat      + (item.fat_g     || 0),
-      total_fiber:    acc.total_fiber    + (item.fiber_g   || 0),
-      total_sugar:    acc.total_sugar    + (item.sugar_g   || 0),
-      total_sodium:   acc.total_sodium   + (item.sodium_mg || 0),
-    }),
+  let hasUnknownAddedSugar = false;
+  const totals = items.reduce(
+    (acc, item) => {
+      if (item.added_sugar_g === null || item.added_sugar_g === undefined) {
+        hasUnknownAddedSugar = true;
+      }
+      return {
+        total_calories: acc.total_calories + Number(item.calories  || 0),
+        total_protein:  acc.total_protein  + Number(item.protein_g || 0),
+        total_carbs:    acc.total_carbs    + Number(item.carbs_g   || 0),
+        total_fat:      acc.total_fat      + Number(item.fat_g     || 0),
+        total_fiber:    acc.total_fiber    + Number(item.fiber_g   || 0),
+        total_sugar:    acc.total_sugar    + Number(item.sugar_g   || 0),
+        total_added_sugar: acc.total_added_sugar + Number(item.added_sugar_g || 0),
+        total_sodium:   acc.total_sodium   + Number(item.sodium_mg || 0),
+      };
+    },
     { total_calories: 0, total_protein: 0, total_carbs: 0,
-      total_fat: 0, total_fiber: 0, total_sugar: 0, total_sodium: 0 }
+      total_fat: 0, total_fiber: 0, total_sugar: 0, total_added_sugar: 0, total_sodium: 0 }
   );
+  totals.total_calories = Math.round(totals.total_calories);
+  // Never substitute total sugar_g for added sugar; NULL means unknown.
+  if (hasUnknownAddedSugar || items.length === 0) {
+    totals.total_added_sugar = null;
+  }
+  return totals;
 }
 
 // ─── RULE ENGINE FILTER ───────────────────────────────────────────────────────
-// FIXED: Single implementation. Operates on numeric constraint keys from
-// buildConstraints(). The old string-based version is deleted.
+// Operates on numeric constraint keys from buildConstraints().
 
-function applyConstraintFilter(foods, constraints) {
+function applyConstraintFilter(foods, constraints = {}) {
   return foods.filter(food => {
-    if (constraints.carbs_max_g   && food.carbs_g   > constraints.carbs_max_g   * 0.50) return false;
-    if (constraints.sugar_max_g   && food.sugar_g   > constraints.sugar_max_g   * 0.40) return false;
-    if (constraints.sodium_max_mg && food.sodium_mg > constraints.sodium_max_mg * 0.40) return false;
-    if (constraints.fat_max_g     && food.fat_g     > constraints.fat_max_g     * 0.50) return false;
-    if (constraints.protein_max_g && food.protein_g > constraints.protein_max_g * 0.60) return false;
+    if (constraints.carbs_max_g       && food.carbs_g > constraints.carbs_max_g * 0.50) return false;
+    if (constraints.added_sugar_max_g && food.added_sugar_g != null && food.added_sugar_g > constraints.added_sugar_max_g * 0.40) return false;
+    if (constraints.sodium_max_mg     && food.sodium_mg > constraints.sodium_max_mg * 0.40) return false;
+    if (constraints.fat_max_g         && food.fat_g > constraints.fat_max_g * 0.50) return false;
+    if (constraints.protein_max_g     && food.protein_g > constraints.protein_max_g * 0.60) return false;
 
-    // FIXED: guard null/undefined tags with (food.tags || [])
-    const tags = food.tags || [];
-    if (constraints.gluten_free   && tags.includes('gluten'))     return false;
+    const tags = Array.isArray(food.food_tags)
+      ? food.food_tags.map(t => String(t).toLowerCase())
+      : (Array.isArray(food.tags) ? food.tags.map(t => String(t).toLowerCase()) : []);
+    const allergens = Array.isArray(food.allergens)
+      ? food.allergens.map(a => String(a).toLowerCase())
+      : [];
+
+    if (constraints.gluten_free   && (tags.includes('gluten') || allergens.includes('gluten') || allergens.includes('wheat'))) return false;
     if (constraints.low_fodmap    && tags.includes('high_fodmap')) return false;
     if (constraints.avoid_acidic  && tags.includes('acidic'))      return false;
     if (constraints.avoid_spicy   && tags.includes('spicy'))       return false;
-    if (constraints.avoid_dairy   && tags.includes('dairy'))       return false;
+    if (constraints.avoid_dairy   && (tags.includes('dairy') || allergens.includes('dairy'))) return false;
 
     return true;
   });
@@ -305,20 +322,20 @@ async function generateMealPlan(userId) {
       const { data: meal, error: mealErr } = await supabase
         .from('meals')
         .insert({
-          name:           mealData.name,
-          item_names:     mealData.item_names,    // TEXT[] — component food names
-          food_ids:       mealData.food_ids,       // TEXT  — comma-separated IDs
-          meal_type:      mealType,
-          cuisine:        mealData.cuisine,
-          diet_style:     dietStyle,
-          total_calories: mealData.total_calories,
-          total_protein:  mealData.total_protein,
-          total_carbs:    mealData.total_carbs,
-          total_fat:      mealData.total_fat,
-          total_fiber:    mealData.total_fiber,
-          total_sugar:    mealData.total_sugar,
-          total_sodium:   mealData.total_sodium,
-          content_hash:   mealContentHash,
+          name:              mealData.name,
+          item_names:        mealData.item_names,
+          food_ids:          mealData.food_ids,
+          meal_type:         mealType,
+          cuisine:           Array.isArray(mealData.cuisine) ? (mealData.cuisine[0] || 'indian') : (mealData.cuisine || 'indian'),
+          diet_style:        dietStyle,
+          total_calories:    Math.round(mealData.total_calories || 0),
+          total_protein:     mealData.total_protein,
+          total_carbs:       mealData.total_carbs,
+          total_fat:         mealData.total_fat,
+          total_fiber:       mealData.total_fiber,
+          total_sugar:       mealData.total_sugar,
+          total_added_sugar: mealData.total_added_sugar ?? null,
+          total_sodium:      mealData.total_sodium,
         })
         .select()
         .single();
@@ -433,12 +450,13 @@ async function generateSingleMeal(userId, mealType, constraints) {
     meal_type:      mealType,
     cuisine:        best.cuisine || ['indian'],
     diet_style:     normaliseDietStyle(profile.diet_style),
-    total_calories: best.total_calories,
-    total_protein:  best.total_protein,
-    total_carbs:    best.total_carbs,
-    total_fat:      best.total_fat,
-    total_fiber:    best.total_fiber,
-    total_sugar:    best.total_sugar,
-    total_sodium:   best.total_sodium,
+    total_calories:    Math.round(best.total_calories || 0),
+    total_protein:     best.total_protein,
+    total_carbs:       best.total_carbs,
+    total_fat:         best.total_fat,
+    total_fiber:       best.total_fiber,
+    total_sugar:       best.total_sugar,
+    total_added_sugar: best.total_added_sugar ?? null,
+    total_sodium:      best.total_sodium,
   };
 }

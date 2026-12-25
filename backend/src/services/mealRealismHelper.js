@@ -45,19 +45,28 @@ const MEAL_TYPE_CAPS = {
  */
 function getIngredientPenalties(ingredients = [], conditions = []) {
   const penalties = [];
-  const normalizedIngredients = ingredients.map(i => i.toLowerCase());
+  const normalizedIngredients = ingredients.map(i =>
+    String(i || '')
+      .toLowerCase()
+      .replace(/\b(without salt|no salt|unsalted|salt[- ]?free)\b/g, '')
+  );
 
   for (const condition of conditions) {
-    const condKey = condition.toLowerCase().replace(/\s+/g, '_');
+    const condKey = String(condition || '').toLowerCase().replace(/\s+/g, '_');
     const redFlags = RED_FLAG_INGREDIENTS[condKey] || [];
 
     for (const flag of redFlags) {
-      const offending = normalizedIngredients.filter(i => i.includes(flag));
+      const offending = normalizedIngredients.filter(i => {
+        if (flag === 'potato') {
+          return i.replace(/sweet\s+potato/g, '').includes('potato');
+        }
+        return i.includes(flag);
+      });
       if (offending.length > 0) {
         penalties.push({
           condition,
           flag,
-          ingredients: offending
+          ingredients: offending,
         });
       }
     }

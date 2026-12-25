@@ -2,7 +2,7 @@
 
 const { buildConstraints } = require('./ruleEngineService');
 const { buildMealPlan, insertMeal, normalizeDietStyle, portionGramsForFood } = require('./mealCompositionEngine');
-const { scaleDayToConstraints, computeMealTotalsFromPortions } = require('./portionScaler');
+const { scaleDayToConstraints, computeMealTotalsFromPortions, classifyDayCompliance } = require('./portionScaler');
 const { generateInsightsForPlan } = require('./aiMealService');
 const { supabase } = require('../config/supabase');
 const cache = require('../utils/cache');
@@ -180,6 +180,7 @@ function evaluateDailyWarnings(planItems = [], foodsById = new Map(), constraint
       byDay.set(day, {
         day_number: day,
         calories: 0,
+        protein_g: 0,
         sodium_mg: 0,
         potassium_mg: 0,
         fiber_g: 0,
@@ -187,7 +188,7 @@ function evaluateDailyWarnings(planItems = [], foodsById = new Map(), constraint
         saturated_fat_g: 0,
         cholesterol_mg: 0,
         added_sugar_unknown: false,
-        warnings: [],
+        meals: [],
       });
     }
     const d = byDay.get(day);
@@ -197,9 +198,11 @@ function evaluateDailyWarnings(planItems = [], foodsById = new Map(), constraint
       : null;
 
     if (scaledPortions) {
+      d.meals.push({ ...meal, food_portions: scaledPortions });
       for (const p of scaledPortions) {
         if ((p.grams || 0) <= 0) continue;
         d.calories += Number(p.calories || 0);
+        d.protein_g += Number(p.protein_g || 0);
         d.sodium_mg += Number(p.sodium_mg || 0);
         d.potassium_mg += Number(p.potassium_mg || 0);
         d.fiber_g += Number(p.fiber_g || 0);
@@ -214,17 +217,22 @@ function evaluateDailyWarnings(planItems = [], foodsById = new Map(), constraint
     const ids = String(meal.food_ids || '').split(',').map(s => s.trim()).filter(Boolean);
     if (ids.length === 0) {
       d.calories += Number(meal.total_calories || 0);
+      d.protein_g += Number(meal.total_protein || 0);
       d.sodium_mg += Number(meal.total_sodium || 0);
       d.fiber_g += Number(meal.total_fiber || 0);
       d.fat_g += Number(meal.total_fat || 0);
       if (meal.total_added_sugar == null) d.added_sugar_unknown = true;
       continue;
     }
+    const synthPortions = [];
     for (const id of ids) {
       const f = foodsById.get(id);
       if (!f) continue;
-      const scale = portionGramsForFood(f) / 100;
+      const g = portionGramsForFood(f);
+      const scale = g / 100;
+      synthPortions.push({ food_id: String(f.food_id), grams: g });
       d.calories += Number(f.calories || 0) * scale;
+      d.protein_g += Number(f.protein_g || 0) * scale;
       d.sodium_mg += Number(f.sodium_mg || 0) * scale;
       d.potassium_mg += Number(f.potassium_mg || 0) * scale;
       d.fiber_g += Number(f.fiber_g || 0) * scale;
@@ -233,75 +241,46 @@ function evaluateDailyWarnings(planItems = [], foodsById = new Map(), constraint
       d.cholesterol_mg += Number(f.cholesterol_mg || 0) * scale;
       if (f.added_sugar_g == null) d.added_sugar_unknown = true;
     }
+    d.meals.push({ ...meal, food_portions: synthPortions });
   }
 
   let anyAddedSugarUnknown = false;
   const days = [];
   const allWarnings = [];
+  const allGoalGaps = [];
   const unmetDays = [];
   const r1 = (v) => Math.round(v * 10) / 10;
 
   for (const [, d] of [...byDay.entries()].sort((a, b) => a[0] - b[0])) {
-    const cal = Math.round(d.calories);
-    const na = Math.round(d.sodium_mg);
-    const k = Math.round(d.potassium_mg);
-    const fib = r1(d.fiber_g);
-    const fat = r1(d.fat_g);
-    const sat = r1(d.saturated_fat_g);
-    const chol = Math.round(d.cholesterol_mg);
+    const totals = {
+      calories: Math.round(d.calories),
+      protein_g: r1(d.protein_g),
+      sodium_mg: Math.round(d.sodium_mg),
+      potassium_mg: Math.round(d.potassium_mg),
+      fiber_g: r1(d.fiber_g),
+      fat_g: r1(d.fat_g),
+      saturated_fat_g: r1(d.saturated_fat_g),
+      cholesterol_mg: Math.round(d.cholesterol_mg),
+    };
+    if (d.added_sugar_unknown) anyAddedSugarUnknown = true;
 
-    const w = [];
-    if (constraints.calories_min != null && cal < Number(constraints.calories_min)) {
-      w.push(`Day ${d.day_number}: calories (${cal} kcal) below minimum (${constraints.calories_min} kcal)`);
-    }
-    if (constraints.calories_max != null && cal > Number(constraints.calories_max)) {
-      w.push(`Day ${d.day_number}: calories (${cal} kcal) above maximum (${constraints.calories_max} kcal)`);
-    }
-    if (constraints.sodium_max_mg != null && na > Number(constraints.sodium_max_mg)) {
-      w.push(`Day ${d.day_number}: sodium (${na} mg) exceeds ${constraints.sodium_max_mg} mg limit`);
-    }
-    if (constraints.potassium_min_mg != null && k < Number(constraints.potassium_min_mg)) {
-      w.push(`Day ${d.day_number}: potassium (${k} mg) below ${constraints.potassium_min_mg} mg target`);
-    }
-    if (constraints.potassium_max_mg != null && k > Number(constraints.potassium_max_mg)) {
-      w.push(`Day ${d.day_number}: potassium (${k} mg) above ${constraints.potassium_max_mg} mg limit`);
-    }
-    if (constraints.fiber_min_g != null && fib < Number(constraints.fiber_min_g)) {
-      w.push(`Day ${d.day_number}: fiber (${fib} g) below ${constraints.fiber_min_g} g target`);
-    }
-    if (constraints.fat_max_g != null && fat > Number(constraints.fat_max_g)) {
-      w.push(`Day ${d.day_number}: total fat (${fat} g) above ${constraints.fat_max_g} g limit`);
-    }
-    if (constraints.saturated_fat_max_g != null && sat > Number(constraints.saturated_fat_max_g)) {
-      w.push(`Day ${d.day_number}: saturated fat (${sat} g) above ${constraints.saturated_fat_max_g} g limit`);
-    }
-    if (constraints.cholesterol_max_mg != null && chol > Number(constraints.cholesterol_max_mg)) {
-      w.push(`Day ${d.day_number}: cholesterol (${chol} mg) above ${constraints.cholesterol_max_mg} mg limit`);
-    }
-    if (d.added_sugar_unknown) {
-      anyAddedSugarUnknown = true;
-    }
-
-    const dayStatus = w.length === 0 ? 'valid' : 'needs_attention';
-    if (w.length > 0) {
-      unmetDays.push({ day_number: d.day_number, reasons: w });
+    const cls = classifyDayCompliance(d.day_number, totals, d.meals, foodsById, constraints);
+    const reqMsgs = [...cls.safety_violations, ...cls.requirement_failures];
+    if (reqMsgs.length > 0) {
+      unmetDays.push({ day_number: d.day_number, reasons: reqMsgs });
     }
 
     days.push({
       day_number: d.day_number,
-      status: dayStatus,
-      calories: cal,
-      sodium_mg: na,
-      potassium_mg: k,
-      fiber_g: fib,
-      fat_g: fat,
-      saturated_fat_g: sat,
-      cholesterol_mg: chol,
+      status: cls.status,
+      ...totals,
       added_sugar_g: d.added_sugar_unknown ? null : 0,
       added_sugar_status: d.added_sugar_unknown ? 'unknown' : 'known',
-      warnings: w,
+      warnings: reqMsgs,
+      goal_gaps: cls.goal_gaps,
     });
-    allWarnings.push(...w);
+    allWarnings.push(...reqMsgs);
+    allGoalGaps.push(...cls.goal_gaps);
   }
 
   return {
@@ -313,6 +292,7 @@ function evaluateDailyWarnings(planItems = [], foodsById = new Map(), constraint
       : null,
     days,
     warnings: allWarnings,
+    goal_progress: allGoalGaps,
   };
 }
 
@@ -530,6 +510,7 @@ async function generateMealPlan(userId) {
       dietStyle,
       cuisine: cuisinePreference,
       constraints,
+      profile,
     });
 
     for (const sm of scaledDay.meals) {

@@ -152,6 +152,7 @@ router.get('/weekly', asyncHandler(async (req, res) => {
     added_sugar_notice: compliance.added_sugar_notice,
     daily_nutrition: compliance.days,
     daily_warnings: compliance.warnings,
+    goal_progress: compliance.goal_progress,
   });
 }));
 

@@ -1,7 +1,30 @@
 'use strict';
 
 const { generateRecipe: generateRecipeAI, getFallbackRecipe } = require('./recipeGenerationService');
+const { DISH_CATALOG } = require('../data/dishCatalog');
 const { supabase } = require('../config/supabase');
+
+const DISH_BY_NAME = new Map(DISH_CATALOG.map(d => [d.name.toLowerCase(), d]));
+
+function findCatalogRecipe(meal, scaledPortions = null) {
+  const dish = DISH_BY_NAME.get(String(meal?.name || '').toLowerCase());
+  if (!dish) return null;
+  const ingredients = Array.isArray(scaledPortions) && scaledPortions.length > 0
+    ? scaledPortions.map(p => `${p.grams}g ${p.name} (${p.prep_state || 'as prepared'})`)
+    : Array.isArray(meal?.item_names) && meal.item_names.length > 0
+      ? meal.item_names
+      : dish.ingredients.map(i => `USDA FDC #${i.fdc_id} (${i.prep_state})`);
+  return {
+    title: dish.name,
+    description: `${dish.cuisine === 'indian' ? 'Indian' : 'Global'} ${dish.diet_style} dish (${dish.meal_type.replace(/_/g, ' ')})`,
+    prep_time: dish.recipe.prep_time,
+    difficulty: dish.recipe.difficulty,
+    ingredients,
+    steps: dish.recipe.steps,
+    tips: ['Weights reflect the exact portions used to compute nutrition for this meal.'],
+    why_this_works: 'Prepared from verified USDA SR Legacy ingredients scaled to your calorie and condition limits.',
+  };
+}
 
 async function getCachedRecipe(mealId) {
   const { data: meal, error: mealErr } = await supabase
@@ -48,6 +71,12 @@ async function generateRecipe(mealId, userId) {
 
   if (cached && cached.ingredients && cached.steps) {
     return buildRecipeResponse(cached, meal);
+  }
+
+  // Check curated dish catalog first (exact steps + raw/cooked/dry weights)
+  const catalogRecipe = findCatalogRecipe(meal);
+  if (catalogRecipe) {
+    return buildRecipeResponse({ ...catalogRecipe, meal_id: mealId, generated_by_ai: false }, meal);
   }
 
   // Load supported conditions from user_conditions (NOT non-existent profiles.conditions)

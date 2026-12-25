@@ -45,7 +45,8 @@ const { applyConstraintFilter } = require('./mealEngine');
 const aiTemplateGenerator = require('./aiTemplateGenerator');
 const mealScoringEngine = require('./mealScoringEngine');
 const intelligentFoodMapper = require('./intelligentFoodMapper');
-const { portionBoundsForFood } = require('./portionScaler');
+const { portionBoundsForFood, computeScaledFoodPortion } = require('./portionScaler');
+const { DISH_CATALOG } = require('../data/dishCatalog');
 
 // ─── Deterministic seeded randomness ──────────────────────────────────────────
 
@@ -692,6 +693,7 @@ async function insertMeal(mealData) {
   delete payload.food_portions;        // Stored on meal_plan_items (per-user scaled grams)
   delete payload.portion_scale;        // Stored on meal_plan_items
   delete payload.is_extra_slot;        // Stored on meal_plan_items
+  delete payload.dish_id;              // Runtime only
   payload.total_calories = Math.round(Number(payload.total_calories || 0));
   if (payload.total_added_sugar === undefined) {
     payload.total_added_sugar = null;
@@ -951,6 +953,104 @@ async function buildMealFromFoods({
 // ─── Main entry point for orchestrator ───────────────────────────────────────
 // FIX-MAIN: Try templates first, then fall back to direct food-based generation.
 
+const DIET_RANK_MAP = { vegan: 0, veg: 1, 'non-veg': 2 };
+
+async function selectMealFromDishCatalog({
+  mealType,
+  userId,
+  dayNumber,
+  dietStyle,
+  cuisinePreference,
+  userContext = {},
+  conditions = {},
+  diversityTracker = null,
+}) {
+  const availableFoods = await cache.get('all_foods_cache') || [];
+  if (!availableFoods.length) return null;
+
+  const byFdc = new Map(availableFoods.filter(f => f.fdc_id).map(f => [String(f.fdc_id), f]));
+  const reqDiet = normalizeDietStyle(dietStyle);
+  const reqCuisine = String(Array.isArray(cuisinePreference) ? cuisinePreference[0] : cuisinePreference || 'indian').toLowerCase();
+  const mealCount = Math.max(2, Number(userContext?.meal_frequency) || 3);
+  const mealFactor = String(mealType || '').includes('snack') ? 0.15 : (1 / Math.min(mealCount, 3));
+
+  const matchingSlot = DISH_CATALOG.filter(d => {
+    if (d.meal_type === mealType) return true;
+    if (String(mealType).includes('snack') && String(d.meal_type).includes('snack')) return true;
+    return false;
+  });
+
+  // Prefer exact cuisine & diet first, then relax cuisine, then allow plant-based dishes for veg/non-veg
+  const passes = [
+    matchingSlot.filter(d => d.cuisine === reqCuisine && d.diet_style === reqDiet),
+    matchingSlot.filter(d => d.cuisine === reqCuisine && (DIET_RANK_MAP[d.diet_style] ?? 1) <= (DIET_RANK_MAP[reqDiet] ?? 1)),
+    matchingSlot.filter(d => (DIET_RANK_MAP[d.diet_style] ?? 1) <= (DIET_RANK_MAP[reqDiet] ?? 1)),
+  ];
+
+  const seed = generateSeed(userId, dayNumber, mealType);
+  for (const pool of passes) {
+    if (!pool.length) continue;
+    const shuffled = seededShuffle(pool, seed);
+    const candidates = [];
+    for (const dish of shuffled) {
+      if (diversityTracker && (diversityTracker.usedHashes.get(dish.dish_id) || 0) >= 2) continue;
+      const resolvedFoods = [];
+      const portions = [];
+      let blocked = false;
+      for (const ing of dish.ingredients) {
+        const food = byFdc.get(String(ing.fdc_id));
+        if (!food) { blocked = true; break; }
+        if (!conditionValidator.validateFoodForConditions(food, conditions)) { blocked = true; break; }
+        const bounds = portionBoundsForFood(food);
+        resolvedFoods.push(food);
+        portions.push(computeScaledFoodPortion(food, bounds.base, ing.prep_state));
+      }
+      if (blocked || !resolvedFoods.length) continue;
+      const totals = calculateMealTotals(resolvedFoods);
+      const sanity = conditionValidator.medicalSanityCheck(
+        totals,
+        resolvedFoods.map(f => f.name),
+        userContext?.conditions || [],
+        mealType,
+        { caloriesTarget: conditions.calories_target || 2000, mealCount }
+      );
+      if (!sanity.safe) continue;
+      if (
+        conditions.cholesterol_max_mg != null &&
+        totals.total_cholesterol != null &&
+        totals.total_cholesterol > Number(conditions.cholesterol_max_mg) * mealFactor
+      ) {
+        continue;
+      }
+
+      const meal = {
+        dish_id: dish.dish_id,
+        name: dish.name,
+        description: dish.recipe.steps[0] || 'Condition-aware home-style dish.',
+        meal_type: mealType,
+        diet_style: reqDiet,
+        cuisine: dish.cuisine,
+        item_names: portions.map(p => `${p.name} (${p.grams}g ${p.prep_state})`),
+        food_ids: resolvedFoods.map(f => String(f.food_id)).join(','),
+        food_portions: portions,
+        ...totals,
+        insight: dish.recipe.steps.join(' '),
+        condition_score: 10 + (dish.cuisine === reqCuisine ? 2 : 0) + ((totals.total_potassium || 0) / 800),
+      };
+      meal.content_hash = generateContentHash(meal);
+      candidates.push(meal);
+    }
+    if (candidates.length > 0) {
+      const chosen = selectFromCandidates(candidates, userId, dayNumber, mealType, diversityTracker);
+      if (chosen && diversityTracker) {
+        diversityTracker.usedHashes.set(chosen.dish_id, (diversityTracker.usedHashes.get(chosen.dish_id) || 0) + 1);
+      }
+      return chosen;
+    }
+  }
+  return null;
+}
+
 async function buildMealPlan({
   mealType,
   userId,
@@ -962,9 +1062,8 @@ async function buildMealPlan({
   try {
     let meal = null;
 
-    // ATTEMPT 1: Try database template-based generation.
-    console.log(`[mealCompositionEngine] Trying DB templates for ${mealType}`);
-    meal = await selectMealFromTemplates({
+    // ATTEMPT 1: Curated named dishes with explicit raw/cooked/dry weights & recipes
+    meal = await selectMealFromDishCatalog({
       mealType,
       userId,
       dayNumber,
@@ -974,6 +1073,21 @@ async function buildMealPlan({
       conditions,
       diversityTracker,
     });
+
+    // ATTEMPT 2: Try database template-based generation.
+    if (!meal) {
+      console.log(`[mealCompositionEngine] Trying DB templates for ${mealType}`);
+      meal = await selectMealFromTemplates({
+        mealType,
+        userId,
+        dayNumber,
+        dietStyle: userContext.diet_style || 'veg',
+        cuisinePreference: userContext.cuisine,
+        userContext,
+        conditions,
+        diversityTracker,
+      });
+    }
 
     // ATTEMPT 2: Try food-based generation (direct combination).
     if (!meal) {

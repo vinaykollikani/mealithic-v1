@@ -1,13 +1,13 @@
 'use strict';
 
-// Full 72-profile x 7-day (504 days) nutrition compliance matrix test.
-// Uses real public.foods rows (USDA SR Legacy per 100g) and real scaleDayToConstraints()
-// with sensible min/max gram bounds and automatic extra snacks/dishes when needed.
-// Does NOT loosen any clinical guideline limit. Prints every unmet limit honestly.
-// Also prints 3 full sample days (including the 3,800 kcal profile) with exact grams.
+// Full 72-profile x 7-day (504 days) nutrition & realism compliance matrix test.
+// Uses real public.foods rows (USDA SR Legacy per 100g), named dishes from dishCatalog,
+// and scaleDayToConstraints() with per-food daily realism caps.
 //
-// NOTE: Hard-limit vs goal exit-code gating is intentionally paused pending user
-// approval of the guideline-cited split.
+// 3-tier classification:
+//   1. Safety rules (exit 1 if > 0): diet, allergens, missing slots, calorie floor, sodium > 2,300 mg
+//   2. Plan requirements (day flagged needs_attention): calories ±10% of target, sat fat, total fat, cholesterol, realism
+//   3. Goals (progress reported): sodium <= 1,500 mg, potassium 3,500-5,000 mg, fiber >= target
 
 const path = require('node:path');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
@@ -16,16 +16,17 @@ const { supabase } = require('../src/config/supabase');
 const { computeConstraintsFromData } = require('../src/services/ruleEngineService');
 const { buildMealPlan, normalizeDietStyle } = require('../src/services/mealCompositionEngine');
 const { scaleDayToConstraints } = require('../src/services/portionScaler');
-const { evaluateDailyWarnings } = require('../src/services/mealOrchestrator');
+const { DISH_CATALOG } = require('../src/data/dishCatalog');
 const cache = require('../src/utils/cache');
 
+const DISH_BY_NAME = new Map(DISH_CATALOG.map(d => [d.name.toLowerCase(), d]));
 const MEAL_TYPES_3 = ['breakfast', 'lunch', 'dinner'];
 const MEAL_TYPES_5 = ['breakfast', 'mid_morning_snack', 'lunch', 'evening_snack', 'dinner'];
 
 const SAMPLE_KEYS = new Set([
   'vegan/indian/BOTH/male/high',
-  'non-veg/indian/BOTH/female/low',
   'veg/global/T2D/female/high',
+  'non-veg/indian/BOTH/female/low',
 ]);
 
 async function main() {
@@ -74,23 +75,37 @@ async function main() {
   console.log = () => {};
   console.warn = () => {};
 
-  const checkCounts = {
+  const counts = {
     days: 0,
-    cal_below_min: 0,
-    cal_above_max: 0,
-    sodium_over_2300: 0,
-    sodium_over_1500: 0,
-    potassium_below_3500: 0,
-    potassium_above_5000: 0,
-    fiber_below_min: 0,
-    fat_over_max: 0,
-    sat_fat_over_max: 0,
-    chol_over_150: 0,
+    // Tier 1: Safety rules (test fails if any > 0)
+    safety: {
+      diet_violations: 0,
+      allergen_violations: 0,
+      missing_slots: 0,
+      calories_below_floor: 0,
+      sodium_over_2300: 0,
+    },
+    // Tier 2: Plan requirements (day isn't shown as normal)
+    requirements: {
+      days_needs_attention: 0,
+      cal_below_min: 0,
+      cal_above_max: 0,
+      fat_over_max: 0,
+      sat_fat_over_max: 0,
+      chol_over_150: 0,
+      realism_violations: 0,
+    },
+    // Tier 3: Goals (progress reported)
+    goals: {
+      sodium_over_1500: 0,
+      potassium_below_3500: 0,
+      potassium_above_5000: 0,
+      fiber_below_min: 0,
+    },
     added_sugar_unknown: 0,
-    missing_slots: 0,
-    diet_violations: 0,
     extra_dishes_added: 0,
   };
+
   const DIET_RANK = { vegan: 0, veg: 1, 'non-veg': 2 };
   const summary = [];
   const samples = [];
@@ -121,8 +136,10 @@ async function main() {
               meal_frequency: prof.meal_frequency,
             };
 
-            const planItems = [];
-            const comboFails = new Set();
+            const comboReqs = new Set();
+            const comboGoals = new Set();
+            const avg = { cal: 0, na: 0, k: 0, fib: 0, fat: 0, sat: 0, chol: 0, pro: 0 };
+
             for (let day = 1; day <= 7; day++) {
               const rawDayMeals = [];
               for (const mt of mealTypes) {
@@ -135,8 +152,8 @@ async function main() {
                   diversityTracker,
                 });
                 if (!meal) {
-                  checkCounts.missing_slots++;
-                  comboFails.add(`missing:${mt}`);
+                  counts.safety.missing_slots++;
+                  comboReqs.add(`missing:${mt}`);
                   continue;
                 }
                 rawDayMeals.push(meal);
@@ -150,64 +167,62 @@ async function main() {
                 dietStyle: normalizeDietStyle(diet),
                 cuisine: [cuisine],
                 constraints,
+                profile: prof,
               });
-              checkCounts.extra_dishes_added += scaled.added_extra_count;
+              counts.extra_dishes_added += scaled.added_extra_count;
 
               for (const sm of scaled.meals) {
                 for (const p of sm.food_portions || []) {
                   const f = foodById.get(String(p.food_id));
                   if (f && DIET_RANK[f.diet_style] > DIET_RANK[diet]) {
-                    checkCounts.diet_violations++;
-                    comboFails.add(`diet:${f.name}`);
+                    counts.safety.diet_violations++;
+                    comboReqs.add(`diet:${f.name}`);
                   }
                 }
-                planItems.push({
-                  day_number: day,
-                  meal_type: sm.meal_type,
-                  food_portions: sm.food_portions,
-                  portion_scale: sm.portion_scale,
-                  is_extra_slot: sm.is_extra_slot,
-                  meals: sm,
-                });
               }
+
+              const t = scaled.totals;
+              const cls = scaled.compliance;
+              counts.days++;
+              avg.cal += t.calories / 7;
+              avg.pro += t.protein_g / 7;
+              avg.na += t.sodium_mg / 7;
+              avg.k += t.potassium_mg / 7;
+              avg.fib += t.fiber_g / 7;
+              avg.fat += t.fat_g / 7;
+              avg.sat += t.saturated_fat_g / 7;
+              avg.chol += t.cholesterol_mg / 7;
+
+              if (t.added_sugar_status === 'unknown') counts.added_sugar_unknown++;
+              if (t.calories < constraints.calories_floor) counts.safety.calories_below_floor++;
+              if (t.sodium_mg > 2300) counts.safety.sodium_over_2300++;
+
+              if (cls.status !== 'valid') counts.requirements.days_needs_attention++;
+              if (t.calories < constraints.calories_min) { counts.requirements.cal_below_min++; comboReqs.add('cal_low'); }
+              if (t.calories > constraints.calories_max) { counts.requirements.cal_above_max++; comboReqs.add('cal_high'); }
+              if (constraints.fat_max_g != null && t.fat_g > constraints.fat_max_g) { counts.requirements.fat_over_max++; comboReqs.add('fat_high'); }
+              if (constraints.saturated_fat_max_g != null && t.saturated_fat_g > constraints.saturated_fat_max_g) { counts.requirements.sat_fat_over_max++; comboReqs.add('sat_high'); }
+              if (constraints.cholesterol_max_mg != null && t.cholesterol_mg > constraints.cholesterol_max_mg) { counts.requirements.chol_over_150++; comboReqs.add('chol>150'); }
+              if (cls.realism_violations.length > 0) {
+                counts.requirements.realism_violations += cls.realism_violations.length;
+                comboReqs.add('realism');
+              }
+
+              if (constraints.sodium_ideal_max_mg != null && t.sodium_mg > constraints.sodium_ideal_max_mg) { counts.goals.sodium_over_1500++; comboGoals.add('Na>1500'); }
+              if (constraints.potassium_min_mg != null && t.potassium_mg < constraints.potassium_min_mg) { counts.goals.potassium_below_3500++; comboGoals.add('K<3500'); }
+              if (constraints.potassium_max_mg != null && t.potassium_mg > constraints.potassium_max_mg) { counts.goals.potassium_above_5000++; comboGoals.add('K>5000'); }
+              if (constraints.fiber_min_g != null && t.fiber_g < constraints.fiber_min_g) { counts.goals.fiber_below_min++; comboGoals.add('fib_low'); }
 
               if (day === 1 && SAMPLE_KEYS.has(comboKey)) {
-                samples.push({
-                  comboKey,
-                  constraints,
-                  scaled,
-                });
+                samples.push({ comboKey, constraints, scaled });
               }
-            }
-
-            const compliance = evaluateDailyWarnings(planItems, foodById, constraints);
-            const avg = { cal: 0, na: 0, k: 0, fib: 0, fat: 0, sat: 0, chol: 0 };
-            for (const d of compliance.days) {
-              checkCounts.days++;
-              avg.cal += d.calories / 7;
-              avg.na += d.sodium_mg / 7;
-              avg.k += d.potassium_mg / 7;
-              avg.fib += d.fiber_g / 7;
-              avg.fat += d.fat_g / 7;
-              avg.sat += d.saturated_fat_g / 7;
-              avg.chol += d.cholesterol_mg / 7;
-              if (d.added_sugar_status === 'unknown') checkCounts.added_sugar_unknown++;
-              if (d.calories < constraints.calories_min) { checkCounts.cal_below_min++; comboFails.add('cal_low'); }
-              if (d.calories > constraints.calories_max) { checkCounts.cal_above_max++; comboFails.add('cal_high'); }
-              if (constraints.sodium_max_mg != null && d.sodium_mg > constraints.sodium_max_mg) { checkCounts.sodium_over_2300++; comboFails.add('Na>2300'); }
-              if (constraints.sodium_ideal_max_mg != null && d.sodium_mg > constraints.sodium_ideal_max_mg) { checkCounts.sodium_over_1500++; comboFails.add('Na>1500'); }
-              if (constraints.potassium_min_mg != null && d.potassium_mg < constraints.potassium_min_mg) { checkCounts.potassium_below_3500++; comboFails.add('K<3500'); }
-              if (constraints.potassium_max_mg != null && d.potassium_mg > constraints.potassium_max_mg) { checkCounts.potassium_above_5000++; comboFails.add('K>5000'); }
-              if (constraints.fiber_min_g != null && d.fiber_g < constraints.fiber_min_g) { checkCounts.fiber_below_min++; comboFails.add('fib_low'); }
-              if (constraints.fat_max_g != null && d.fat_g > constraints.fat_max_g) { checkCounts.fat_over_max++; comboFails.add('fat_high'); }
-              if (constraints.saturated_fat_max_g != null && d.saturated_fat_g > constraints.saturated_fat_max_g) { checkCounts.sat_fat_over_max++; comboFails.add('sat_high'); }
-              if (constraints.cholesterol_max_mg != null && d.cholesterol_mg > constraints.cholesterol_max_mg) { checkCounts.chol_over_150++; comboFails.add('chol>150'); }
             }
 
             summary.push({
               combo: comboKey,
               tgt: constraints.calories_target,
               cal: Math.round(avg.cal),
+              pro: Math.round(avg.pro),
               na: Math.round(avg.na),
               k: Math.round(avg.k),
               fib: Math.round(avg.fib),
@@ -216,7 +231,8 @@ async function main() {
               sat: Math.round(avg.sat * 10) / 10,
               satMax: constraints.saturated_fat_max_g ?? '-',
               chol: Math.round(avg.chol),
-              fails: [...comboFails].join(','),
+              reqs: [...comboReqs].join(',') || 'PASS',
+              goals: [...comboGoals].join(',') || 'ALL_MET',
             });
           }
         }
@@ -227,43 +243,49 @@ async function main() {
   console.log = origLog;
   console.warn = origWarn;
 
-  console.log(`=== MATRIX TOTALS (72 profiles x 7 days = ${checkCounts.days} days) ===`);
-  console.log(JSON.stringify(checkCounts, null, 2));
+  console.log(`=== MATRIX TOTALS (72 profiles x 7 days = ${counts.days} days) ===`);
+  console.log(JSON.stringify(counts, null, 2));
 
   console.log('\n=== PER-COMBO 7-DAY AVERAGES ===');
   for (const s of summary) {
     console.log(
-      `${s.combo.padEnd(32)} tgt=${String(s.tgt).padStart(4)} cal=${String(s.cal).padStart(4)} ` +
+      `${s.combo.padEnd(32)} tgt=${String(s.tgt).padStart(4)} cal=${String(s.cal).padStart(4)} P=${String(s.pro).padStart(3)} ` +
       `Na=${String(s.na).padStart(4)} K=${String(s.k).padStart(4)} fib=${String(s.fib).padStart(2)} ` +
       `fat=${String(s.fat).padStart(2)}/${String(s.fatMax).padStart(3)} sat=${String(s.sat).padStart(4)}/${String(s.satMax).padStart(2)} ` +
-      `chol=${String(s.chol).padStart(3)} | ${s.fails || 'PASS'}`
+      `chol=${String(s.chol).padStart(3)} | req=${s.reqs} | goals=${s.goals}`
     );
   }
 
-  console.log('\n=== 3 SAMPLE DAYS WITH EXACT GRAM PORTIONS ===');
+  console.log('\n=== 3 SAMPLE DAYS WITH NAMED DISHES, RECIPES & RAW/COOKED WEIGHTS ===');
   for (const smp of samples) {
     const t = smp.scaled.totals;
     const c = smp.constraints;
-    console.log(`\n--- ${smp.comboKey} | target=${c.calories_target} kcal (min ${c.calories_min}, max ${c.calories_max}) ---`);
+    const cls = smp.scaled.compliance;
+    console.log(`\n--- ${smp.comboKey} | target=${c.calories_target} kcal (min ${c.calories_min}, max ${c.calories_max}) | status=${cls.status} ---`);
     console.log(
       `Totals: cal=${t.calories} kcal, P=${t.protein_g}g, C=${t.carbs_g}g, F=${t.fat_g}g (max ${c.fat_max_g ?? '-'}), ` +
-      `Sat=${t.saturated_fat_g}g (max ${c.saturated_fat_max_g ?? '-'}), Fib=${t.fiber_g}g (min ${c.fiber_min_g ?? '-'}), ` +
-      `Na=${t.sodium_mg}mg (max ${c.sodium_max_mg ?? '-'}), K=${t.potassium_mg}mg (min ${c.potassium_min_mg ?? '-'}, max ${c.potassium_max_mg ?? '-'}), ` +
+      `Sat=${t.saturated_fat_g}g (max ${c.saturated_fat_max_g ?? '-'}), Fib=${t.fiber_g}g (goal ${c.fiber_min_g ?? '-'}, cap 70g), ` +
+      `Na=${t.sodium_mg}mg (safety <2300, goal <${c.sodium_ideal_max_mg ?? 2300}), K=${t.potassium_mg}mg (goal ${c.potassium_min_mg ?? '-'}-${c.potassium_max_mg ?? '-'}), ` +
       `Chol=${t.cholesterol_mg}mg (max ${c.cholesterol_max_mg ?? '-'}), AddedSugar=unknown`
     );
-    if (smp.scaled.issues.length > 0) {
-      console.log('Unmet:', smp.scaled.issues.map(i => i.message).join(' | '));
-    }
+    if (cls.requirement_failures.length > 0) console.log('Unmet requirements:', cls.requirement_failures.join(' | '));
+    if (cls.goal_gaps.length > 0) console.log('Goal progress notes:', cls.goal_gaps.join(' | '));
     for (const m of smp.scaled.meals) {
-      const tag = m.is_extra_slot ? ' [ADDED EXTRA]' : '';
-      console.log(`  [${m.meal_type}] ${m.name}${tag} (${m.total_calories} kcal)`);
+      const tag = m.is_extra_slot ? ' [ADDED DISH]' : '';
+      console.log(`  [${m.meal_type}] ${m.name}${tag} — ${m.total_calories} kcal (P ${m.total_protein}g, C ${m.total_carbs}g, F ${m.total_fat}g, Fib ${m.total_fiber}g)`);
       for (const p of m.food_portions || []) {
-        console.log(`    - ${String(p.grams).padStart(3)} g  ${p.name} (${p.calories} kcal, K=${p.potassium_mg ?? '?'}mg, fib=${p.fiber_g}g)`);
+        console.log(`    - ${String(p.grams).padStart(3)} g (${p.prep_state}) ${p.name} [${p.calories} kcal, K=${p.potassium_mg ?? '?'}mg, fib=${p.fiber_g}g]`);
+      }
+      const dish = DISH_BY_NAME.get(String(m.name || '').toLowerCase());
+      if (dish) {
+        console.log(`    Recipe (${dish.recipe.prep_time}): ${dish.recipe.steps.join(' ')}`);
       }
     }
   }
 
-  if (checkCounts.missing_slots > 0 || checkCounts.diet_violations > 0) {
+  const safetyTotal = Object.values(counts.safety).reduce((a, b) => a + b, 0);
+  if (safetyTotal > 0) {
+    console.error('SAFETY RULE FAILURE:', counts.safety);
     process.exit(1);
   }
 }

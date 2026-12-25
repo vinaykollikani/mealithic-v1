@@ -149,7 +149,12 @@ function MealCard({ meal, isLogged, onLog, onRecipe, onSwap, logging }: {
             <ul className="space-y-0.5">
               {meal.food_portions.map((p, idx) => (
                 <li key={`${p.food_id}-${idx}`} className="flex justify-between gap-3">
-                  <span className="truncate">{p.name}</span>
+                  <span className="truncate">
+                    {p.name}
+                    {(p as FoodPortion & { prep_state?: string }).prep_state && (
+                      <span className="text-gray-400"> ({(p as FoodPortion & { prep_state?: string }).prep_state})</span>
+                    )}
+                  </span>
                   <span className="font-mono text-gray-800 shrink-0">{p.grams} g</span>
                 </li>
               ))}

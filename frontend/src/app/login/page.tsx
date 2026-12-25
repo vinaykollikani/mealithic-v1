@@ -10,18 +10,20 @@ import Logo from "@/../public/MealilthicLogoWhite.svg";
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
   const router = useRouter();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    setLoading(true);
     try {
       await signIn(email, password);
       router.push("/dashboard");
-    } catch (err) {
-      setError("Invalid email or password");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Invalid email or password");
+      setLoading(false);
     }
   };
 
@@ -60,8 +62,7 @@ export default function LoginPage() {
                 for clinical results.
               </h1>
               <p className="text-primary-foreground/80 text-lg max-w-md opacity-90 leading-relaxed">
-                Join the platform where laboratory science meets culinary
-                excellence. Your health journey, curated by experts.
+                Guideline-based meal planning tailored to your profile and health goals.
               </p>
             </div>
 
@@ -95,7 +96,7 @@ export default function LoginPage() {
                   <input
                     className="w-full px-4 py-3.5 bg-background border border-border rounded-xl focus:ring-2 focus:ring-ring focus:border-transparent text-foreground placeholder:text-muted-foreground/60 transition-all outline-none"
                     id="email"
-                    placeholder="name@clinical.com"
+                    placeholder="name@example.com"
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -105,20 +106,12 @@ export default function LoginPage() {
               </div>
 
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label
-                    className="text-[0.6875rem] font-bold tracking-widest uppercase text-muted-foreground"
-                    htmlFor="password"
-                  >
-                    Password
-                  </label>
-                  <Link
-                    href="/forgot-password"
-                    className="text-xs font-semibold text-primary hover:underline decoration-2 underline-offset-4"
-                  >
-                    Forgot password?
-                  </Link>
-                </div>
+                <label
+                  className="text-[0.6875rem] font-bold tracking-widest uppercase text-muted-foreground"
+                  htmlFor="password"
+                >
+                  Password
+                </label>
                 <div className="relative">
                   <input
                     className="w-full px-4 py-3.5 bg-background border border-border rounded-xl focus:ring-2 focus:ring-ring focus:border-transparent text-foreground placeholder:text-muted-foreground/60 transition-all outline-none"
@@ -132,39 +125,24 @@ export default function LoginPage() {
                 </div>
               </div>
 
-              <div className="flex items-center space-x-2">
-                <div className="flex items-center">
-                  <input
-                    type="checkbox"
-                    id="remember"
-                    checked={rememberMe}
-                    onChange={(e) => setRememberMe(e.target.checked)}
-                    className="h-4 w-4 rounded border-border text-primary focus:ring-ring bg-background"
-                  />
-                  <label
-                    htmlFor="remember"
-                    className="ml-2 text-sm text-muted-foreground font-medium cursor-pointer"
-                  >
-                    Remember me
-                  </label>
-                </div>
-              </div>
-
               <div className="pt-4">
                 <button
-                  className="w-full bg-primary text-primary-foreground font-bold py-4 rounded-xl editorial-shadow btn-inner-glow hover:bg-primary/90 transition-colors flex items-center justify-center gap-2 group"
+                  className="w-full bg-primary text-primary-foreground font-bold py-4 rounded-xl editorial-shadow btn-inner-glow hover:bg-primary/90 transition-colors flex items-center justify-center gap-2 group disabled:opacity-60"
                   type="submit"
+                  disabled={loading}
                 >
-                  Sign In
-                  <span className="material-symbols-outlined text-xl group-hover:translate-x-1 transition-transform">
-                    arrow_forward
-                  </span>
+                  {loading ? "Signing In…" : "Sign In"}
+                  {!loading && (
+                    <span className="material-symbols-outlined text-xl group-hover:translate-x-1 transition-transform">
+                      arrow_forward
+                    </span>
+                  )}
                 </button>
               </div>
             </form>
             <div className="mt-10 pt-8 border-t border-border/50">
               <p className="text-sm text-center text-muted-foreground">
-                Don't have an account?{" "}
+                Don&apos;t have an account?{" "}
                 <Link
                   className="text-primary font-semibold hover:underline decoration-2 underline-offset-4"
                   href="/signup"

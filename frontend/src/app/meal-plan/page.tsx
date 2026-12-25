@@ -26,10 +26,15 @@ interface MealItem {
 }
 interface DailyMeals  { [day: string]: MealItem[]; }
 interface DailyTotals { calories: number; protein: number; carbs: number; fat: number; calorieTarget: number; }
-interface RecipeData  {
-  name: string; items: string[]; ingredients: string[]; steps: string[];
-  health_explanation: string;
-  nutrition: { calories: number; protein: number; carbs: number; fat: number };
+interface RecipeData {
+  title?: string;
+  name?: string;
+  items?: string[];
+  ingredients: string[];
+  steps: string[];
+  why_this_works?: string;
+  health_explanation?: string;
+  nutrition: { calories: number; protein: number; carbs: number; fat: number; added_sugar?: number | null };
 }
 interface SwapOption  {
   new_meal_id: number; name: string; items: string[];
@@ -127,7 +132,7 @@ function MealCard({ meal, isLogged, onLog, onRecipe, onSwap, logging }: {
         onRecipe={() => onRecipe(meal)}
         onSwap={() => onSwap(meal)}
         logging={logging}
-          showLogButton={false}
+        showLogButton={true}
       />
     </div>
   );
@@ -171,7 +176,7 @@ function RecipeDialog({ recipe, loading, onClose }: { recipe: RecipeData|null; l
         <div className="flex items-center justify-between p-5 border-b border-gray-100">
           <div className="flex items-center gap-2">
             <ChefHat className="w-5 h-5 text-emerald-600" />
-            <h2 className="font-bold text-gray-800 text-base">{loading ? "Generating recipe…" : recipe?.name || "Recipe"}</h2>
+            <h2 className="font-bold text-gray-800 text-base">{loading ? "Generating recipe…" : recipe?.title || recipe?.name || "Recipe"}</h2>
           </div>
           <button onClick={onClose} className="p-1.5 rounded-xl hover:bg-gray-100 transition-colors">
             <X className="w-4 h-4 text-gray-400" />
@@ -184,16 +189,17 @@ function RecipeDialog({ recipe, loading, onClose }: { recipe: RecipeData|null; l
         ) : recipe ? (
           <div className="flex-1 overflow-y-auto p-5 space-y-5">
             {/* Nutrition grid */}
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-5 gap-2">
               {[
-                { label: "Calories", val: recipe.nutrition?.calories ?? 0, unit: "kcal", cls: "bg-emerald-50 text-emerald-700" },
-                { label: "Protein",  val: recipe.nutrition?.protein  ?? 0, unit: "g",    cls: "bg-blue-50 text-blue-700"       },
-                { label: "Carbs",    val: recipe.nutrition?.carbs    ?? 0, unit: "g",    cls: "bg-amber-50 text-amber-700"     },
-                { label: "Fat",      val: recipe.nutrition?.fat      ?? 0, unit: "g",    cls: "bg-orange-50 text-orange-600"   },
+                { label: "Calories", val: `${Math.round(recipe.nutrition?.calories ?? 0)} kcal`, cls: "bg-emerald-50 text-emerald-700" },
+                { label: "Protein",  val: `${Math.round(recipe.nutrition?.protein  ?? 0)} g`,    cls: "bg-blue-50 text-blue-700"       },
+                { label: "Carbs",    val: `${Math.round(recipe.nutrition?.carbs    ?? 0)} g`,    cls: "bg-amber-50 text-amber-700"     },
+                { label: "Fat",      val: `${Math.round(recipe.nutrition?.fat      ?? 0)} g`,    cls: "bg-orange-50 text-orange-600"   },
+                { label: "Added Sugar", val: recipe.nutrition?.added_sugar == null ? "unknown" : `${recipe.nutrition.added_sugar} g`, cls: "bg-gray-50 text-gray-700" },
               ].map(n => (
                 <div key={n.label} className={`rounded-xl p-2.5 text-center ${n.cls}`}>
                   <p className="text-[9px] font-bold uppercase tracking-wider opacity-70">{n.label}</p>
-                  <p className="text-sm font-bold">{Math.round(n.val)}{n.unit}</p>
+                  <p className="text-sm font-bold">{n.val}</p>
                 </div>
               ))}
             </div>
@@ -223,10 +229,10 @@ function RecipeDialog({ recipe, loading, onClose }: { recipe: RecipeData|null; l
                 ))}
               </ol>
             </div>
-            {recipe.health_explanation && (
+            {(recipe.why_this_works || recipe.health_explanation) && (
               <div className="bg-emerald-50 rounded-xl p-4">
-                <p className="text-xs font-bold uppercase tracking-widest text-emerald-600 mb-1">Health note</p>
-                <p className="text-sm text-gray-700">{recipe.health_explanation}</p>
+                <p className="text-xs font-bold uppercase tracking-widest text-emerald-600 mb-1">Why this works</p>
+                <p className="text-sm text-gray-700">{recipe.why_this_works || recipe.health_explanation}</p>
               </div>
             )}
           </div>
@@ -310,13 +316,13 @@ export default function MealPlanPage() {
   useEffect(() => {
     const grouped = emptyDays();
     if (weeklyPlan?.meal_plan_items?.length) {
-      weeklyPlan.meal_plan_items.forEach((item: any) => {
+      weeklyPlan.meal_plan_items.forEach((item) => {
         const dayKey = DAY_ABBR[(item.day_number - 1) % 7] || "Mon";
         const m = item.meals || {};
         grouped[dayKey].push({
-          meal_id: m.meal_id, item_id: item.item_id, plan_id: item.plan_id,
+          meal_id: m.meal_id ?? item.meal_id, item_id: item.item_id, plan_id: item.plan_id,
           name: m.name || "",
-          items: Array.isArray(m.item_names) ? m.item_names.map((i: any) => typeof i === "string" ? i : String(i)) : ensureArray(m.name),
+          items: Array.isArray(m.item_names) ? m.item_names.map((i) => typeof i === "string" ? i : String(i)) : ensureArray(m.name),
           meal_type: item.meal_type || m.meal_type || "meal",
           total_calories: m.total_calories ?? 0, total_protein: m.total_protein ?? 0,
           total_carbs: m.total_carbs ?? m.carbs ?? 0, total_fat: m.total_fat ?? 0,
@@ -329,7 +335,7 @@ export default function MealPlanPage() {
     }
     setActiveMeals(grouped);
     if (loggedMealsResponse?.logs?.length) {
-      setLoggedMeals(new Set(loggedMealsResponse.logs.map((m: any) => m.meal_id as number)));
+      setLoggedMeals(new Set(loggedMealsResponse.logs.map((m) => Number(m.meal_id))));
     } else {
       setLoggedMeals(new Set());
     }
@@ -345,11 +351,10 @@ export default function MealPlanPage() {
   }, [activeMeals, activeTab]);
 
   useEffect(() => {
-    const target = weeklyPlan?.calorie_target || (profile as any)?.calorie_target;
+    const target = weeklyPlan?.calorie_target || profile?.calorie_target;
     if (target) setDailyTotals(prev => ({ ...prev, calorieTarget: Number(target) }));
   }, [weeklyPlan, profile]);
 
-  // ── Handlers (logic unchanged) ────────────────────────────────────────────
   const handleLog = useCallback(async (meal: MealItem) => {
     if (loggedMeals.has(meal.meal_id)) return;
     setLoggingId(meal.meal_id);
@@ -363,7 +368,7 @@ export default function MealPlanPage() {
 
   const handleRecipe = useCallback(async (meal: MealItem) => {
     setRecipe(null); setIsLoadingRecipe(true);
-    try { const res = await generateRecipe(meal.meal_id); setRecipe(res as any); }
+    try { const res = await generateRecipe(meal.meal_id); setRecipe(res as unknown as RecipeData); }
     catch { showToast("Could not generate recipe.", "error"); }
     finally { setIsLoadingRecipe(false); }
   }, [showToast]);

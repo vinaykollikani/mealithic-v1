@@ -30,18 +30,36 @@ export interface WeeklyMealRow {
   meal_id: number;
   day_number: number;
   meal_type: string;
-  meals?: Record<string, any>;
+  meals?: {
+    meal_id?: number;
+    name?: string;
+    meal_type?: string;
+    item_names?: string[];
+    total_calories?: number;
+    total_protein?: number;
+    total_carbs?: number;
+    total_fat?: number;
+    total_fiber?: number;
+    total_sugar?: number;
+    total_added_sugar?: number | null;
+    total_sodium?: number;
+    carbs?: number;
+    cuisine?: string;
+    insight?: string;
+  };
 }
 
 export interface WeeklyPlanResponse {
   plan_id?: string;
   calorie_target?: number;
   meal_plan_items?: WeeklyMealRow[];
-  [key: string]: any;
+  constraints_used?: Record<string, number | undefined>;
+  weekly_stats?: Array<{ day: string; calories?: number }>;
+  [key: string]: unknown;
 }
 
 export interface LoggedMealsResponse {
-  logs?: any[];
+  logs?: Array<{ meal_id?: number; [key: string]: unknown }>;
   totals?: Record<string, number>;
 }
 

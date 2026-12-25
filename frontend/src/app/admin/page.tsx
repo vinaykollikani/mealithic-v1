@@ -1,48 +1,103 @@
-// frontend/src/app/admin/page.tsx
-"use client";
+'use client';
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Database, ShieldAlert, FileText, Users, BarChart3,
-  Search, Plus, Filter, Edit2, Trash2, X, Activity, Loader2,
-} from "lucide-react";
+  Database,
+  ShieldAlert,
+  FileText,
+  BarChart3,
+  Search,
+  Plus,
+  Trash2,
+  X,
+  Loader2,
+} from 'lucide-react';
 import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-} from "recharts";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
-import AuthGuard from "@/components/AuthGuard";
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+} from 'recharts';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import AuthGuard from '@/components/AuthGuard';
+import Sidebar from '@/components/Sidebar';
 import {
-  adminGetFoods, adminAddFood, adminUpdateFood, adminDeleteFood,
-  adminGetConditionRules, adminUpdateConditionRule, adminGetStats,
-} from "@/services/api";
+  adminGetFoods,
+  adminAddFood,
+  adminDeleteFood,
+  adminGetConditionRules,
+  adminUpdateConditionRule,
+  adminGetMealTemplates,
+  adminAddMealTemplate,
+  adminGetStats,
+  AdminStatsResponse,
+  ConditionRuleRecord,
+  FoodRecord,
+  MealTemplateRecord,
+} from '@/services/api';
 
 export default function AdminDashboardPage() {
-  const [activeTab, setActiveTab]         = useState("foods");
-  const [foods,     setFoods]             = useState<any[]>([]);
-  const [conditions, setConditions]       = useState<any[]>([]);
-  const [stats,     setStats]             = useState<any>(null);
-  const [chartData, setChartData]         = useState<any[]>([]);
-  const [loading,   setLoading]           = useState(false);
-  const [error,     setError]             = useState<string | null>(null);
-  const [search,    setSearch]            = useState("");
+  const [activeTab, setActiveTab] = useState<'foods' | 'conditions' | 'templates' | 'analytics'>('foods');
+  const [foods, setFoods] = useState<FoodRecord[]>([]);
+  const [conditions, setConditions] = useState<ConditionRuleRecord[]>([]);
+  const [templates, setTemplates] = useState<MealTemplateRecord[]>([]);
+  const [stats, setStats] = useState<AdminStatsResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
 
   // Add food modal state
   const [isAddFoodOpen, setIsAddFoodOpen] = useState(false);
-  const [newFood, setNewFood]             = useState({ name: "", category: "", diet_style: "", calories: "", protein_g: "", carbs_g: "", fat_g: "" });
+  const [newFood, setNewFood] = useState({
+    name: '',
+    category: 'protein',
+    diet_style: 'vegan',
+    cuisine: 'global',
+    calories: '',
+    protein_g: '',
+    carbs_g: '',
+    fat_g: '',
+    fiber_g: '',
+    sugar_g: '',
+    added_sugar_g: '',
+    sodium_mg: '',
+    potassium_mg: '',
+    data_source: 'manual',
+    source_license: '',
+  });
 
-  // Edit condition modal state
-  const [editingCondition, setEditingCondition] = useState<any>(null);
-  const [editedRules,      setEditedRules]      = useState("");
+  // Add template modal state
+  const [isAddTplOpen, setIsAddTplOpen] = useState(false);
+  const [newTpl, setNewTpl] = useState({
+    meal_type: 'lunch',
+    diet_style: 'vegan',
+    cuisine: 'indian',
+    protein_source: '',
+    carb_source: '',
+    vegetable: '',
+    extra: '',
+  });
+
+  // Edit condition rule modal state
+  const [editingRule, setEditingRule] = useState<ConditionRuleRecord | null>(null);
+  const [editedMacros, setEditedMacros] = useState('');
+  const [editedMicros, setEditedMicros] = useState('');
+  const [editedQuote, setEditedQuote] = useState('');
 
   const loadFoods = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await adminGetFoods();
-      setFoods(res.data);
-    } catch (e: any) {
-      setError(e?.response?.data?.error || "Failed to load foods");
+      setError(null);
+      const rows = await adminGetFoods();
+      setFoods(Array.isArray(rows) ? rows : []);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Failed to load foods');
     } finally {
       setLoading(false);
     }
@@ -51,10 +106,24 @@ export default function AdminDashboardPage() {
   const loadConditions = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await adminGetConditionRules();
-      setConditions(res.data);
-    } catch (e: any) {
-      setError(e?.response?.data?.error || "Failed to load conditions");
+      setError(null);
+      const rows = await adminGetConditionRules();
+      setConditions(Array.isArray(rows) ? rows : []);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Failed to load condition rules');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const loadTemplates = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const rows = await adminGetMealTemplates();
+      setTemplates(Array.isArray(rows) ? rows : []);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Failed to load meal templates');
     } finally {
       setLoading(false);
     }
@@ -63,171 +132,222 @@ export default function AdminDashboardPage() {
   const loadStats = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await adminGetStats();
-      setStats(res.data);
-      setChartData(res.data.chart_data || []);
-    } catch (e: any) {
-      setError(e?.response?.data?.error || "Failed to load stats");
+      setError(null);
+      const data = await adminGetStats();
+      setStats(data);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Failed to load stats');
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    if (activeTab === "foods")      loadFoods();
-    if (activeTab === "conditions") loadConditions();
-    if (activeTab === "analytics")  loadStats();
-  }, [activeTab]);
+    if (activeTab === 'foods') void loadFoods();
+    if (activeTab === 'conditions') void loadConditions();
+    if (activeTab === 'templates') void loadTemplates();
+    if (activeTab === 'analytics') void loadStats();
+  }, [activeTab, loadFoods, loadConditions, loadTemplates, loadStats]);
 
   const handleAddFood = async () => {
+    if (!newFood.name.trim()) {
+      setError('Food name is required');
+      return;
+    }
     try {
+      setSaving(true);
+      setError(null);
       await adminAddFood({
-        ...newFood,
-        calories:   parseFloat(newFood.calories)   || 0,
-        protein_g:  parseFloat(newFood.protein_g)  || 0,
-        carbs_g:    parseFloat(newFood.carbs_g)    || 0,
-        fat_g:      parseFloat(newFood.fat_g)      || 0,
+        name: newFood.name.trim(),
+        category: newFood.category,
+        diet_style: newFood.diet_style,
+        cuisine: newFood.cuisine,
+        calories: Number(newFood.calories) || 0,
+        protein_g: Number(newFood.protein_g) || 0,
+        carbs_g: Number(newFood.carbs_g) || 0,
+        fat_g: Number(newFood.fat_g) || 0,
+        fiber_g: Number(newFood.fiber_g) || 0,
+        sugar_g: Number(newFood.sugar_g) || 0,
+        added_sugar_g: newFood.added_sugar_g === '' ? null : Number(newFood.added_sugar_g),
+        sodium_mg: Number(newFood.sodium_mg) || 0,
+        potassium_mg: newFood.potassium_mg === '' ? null : Number(newFood.potassium_mg),
+        data_source: newFood.data_source || 'manual',
+        source_license: newFood.source_license || undefined,
       });
       setIsAddFoodOpen(false);
-      setNewFood({ name: "", category: "", diet_style: "", calories: "", protein_g: "", carbs_g: "", fat_g: "" });
-      loadFoods();
-    } catch (e: any) {
-      setError(e?.response?.data?.error || "Failed to add food");
+      await loadFoods();
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Failed to add food');
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleDeleteFood = async (id: number) => {
-    if (!confirm("Delete this food item?")) return;
+    if (!confirm('Delete this food item?')) return;
     try {
+      setError(null);
       await adminDeleteFood(id);
-      setFoods(foods.filter(f => f.food_id !== id));
-    } catch (e: any) {
-      setError(e?.response?.data?.error || "Failed to delete food");
+      setFoods(prev => prev.filter(f => f.food_id !== id));
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Failed to delete food');
     }
   };
 
-  const handleSaveCondition = async () => {
-    if (!editingCondition) return;
+  const handleAddTemplate = async () => {
     try {
-      let parsed;
-      try { parsed = JSON.parse(editedRules); }
-      catch { setError("Invalid JSON format"); return; }
-      await adminUpdateConditionRule(editingCondition.rule_id, { rules_json: parsed });
-      setEditingCondition(null);
-      loadConditions();
-    } catch (e: any) {
-      setError(e?.response?.data?.error || "Failed to save condition rule");
+      setSaving(true);
+      setError(null);
+      await adminAddMealTemplate(newTpl);
+      setIsAddTplOpen(false);
+      await loadTemplates();
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Failed to add meal template');
+    } finally {
+      setSaving(false);
     }
   };
 
-  const filteredFoods = foods.filter(f =>
-    f.name?.toLowerCase().includes(search.toLowerCase()) ||
-    f.category?.toLowerCase().includes(search.toLowerCase())
+  const handleSaveRule = async () => {
+    if (!editingRule) return;
+    let macronutrient_targets: Record<string, unknown>;
+    let micronutrient_constraints: Record<string, unknown>;
+    try {
+      macronutrient_targets = JSON.parse(editedMacros || '{}') as Record<string, unknown>;
+      micronutrient_constraints = JSON.parse(editedMicros || '{}') as Record<string, unknown>;
+    } catch {
+      setError('Invalid JSON in macro/micro constraints');
+      return;
+    }
+
+    try {
+      setSaving(true);
+      setError(null);
+      await adminUpdateConditionRule(editingRule.id, {
+        macronutrient_targets,
+        micronutrient_constraints,
+        source_quote: editedQuote,
+      });
+      setEditingRule(null);
+      await loadConditions();
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Failed to save condition rule');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const filteredFoods = foods.filter(
+    f =>
+      f.name?.toLowerCase().includes(search.toLowerCase()) ||
+      f.category?.toLowerCase().includes(search.toLowerCase())
   );
 
   return (
-    // FIX m-03: requireAdmin=true — non-admin users are redirected to /dashboard
     <AuthGuard requireAdmin={true}>
-      <div className="min-h-screen bg-primary flex font-sans text-foreground">
+      <div className="min-h-screen bg-background flex font-sans text-foreground">
+        <Sidebar activePage="admin" />
 
-        {/* Dark Sidebar */}
-        <aside className="w-[240px] bg-card border-r border-primary hidden md:flex flex-col fixed h-full z-10 text-muted-foreground">
-          <div className="p-6 flex items-center gap-3 border-b border-primary">
-            <div className="bg-secondary/20 p-2 rounded-lg border border-primary/30">
-              <Activity className="w-6 h-6 text-secondary" />
-            </div>
-            <span className="font-bold text-xl font-poppins text-white tracking-tight">
-              Mealithic <span className="text-sm font-normal text-foreground-muted ml-1">Admin</span>
-            </span>
-          </div>
-          <nav className="flex-1 px-4 py-6 space-y-1">
-            {[
-              { id: "foods",      label: "Food Database",   icon: Database },
-              { id: "conditions", label: "Condition Rules",  icon: ShieldAlert },
-              { id: "templates",  label: "Meal Templates",   icon: FileText },
-              { id: "analytics",  label: "Analytics",        icon: BarChart3 },
-            ].map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                onClick={() => setActiveTab(id)}
-                className={`w-full flex items-center gap-3 px-3 py-3 rounded-lg font-medium transition-colors ${
-                  activeTab === id ? "bg-secondary text-white" : "hover:bg-card hover:text-white"
-                }`}
-              >
-                <Icon className="w-5 h-5" /> {label}
-              </button>
-            ))}
-          </nav>
-        </aside>
-
-        <main className="flex-1 md:ml-[240px] p-6 lg:p-10 w-full bg-card min-h-screen">
-          {error && (
-            <div className="mb-4 p-3 bg-card border border-red-200 rounded-lg text-red-700 text-sm flex justify-between items-center">
-              {error}
-              <button onClick={() => setError(null)}><X className="w-4 h-4" /></button>
-            </div>
-          )}
-
-          {/* FOOD DATABASE */}
-          {activeTab === "foods" && (
-            <div>
-              <header className="flex justify-between items-center mb-8">
-                <div>
-                  <h1 className="text-3xl font-bold font-poppins text-foreground">Food Database</h1>
-                  <p className="text-foreground-muted mt-1">Manage ingredient macro data.</p>
-                </div>
-                <Button onClick={() => setIsAddFoodOpen(true)} className="bg-secondary hover:bg-primary text-white gap-2">
-                  <Plus className="w-4 h-4" /> Add Food
-                </Button>
-              </header>
-              <div className="mb-4">
-                <div className="relative max-w-md">
-                  <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-foreground-muted" />
-                  <input
-                    value={search}
-                    onChange={e => setSearch(e.target.value)}
-                    placeholder="Search foods..."
-                    className="w-full pl-9 pr-4 py-2 bg-card border border-border rounded-lg text-sm focus:outline-none focus:border-primary"
-                  />
-                </div>
+        <main className="flex-1 md:ml-55 pt-20 md:pt-8 p-4 sm:p-6 lg:p-10 w-full min-h-screen">
+          <div className="max-w-6xl mx-auto space-y-6">
+            <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <div>
+                <h1 className="text-2xl font-bold text-foreground">Admin</h1>
+                <p className="text-sm text-foreground/60">Manage foods, verified condition rules, templates, and platform metrics.</p>
               </div>
-              {loading ? (
-                <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 text-secondary animate-spin" /></div>
-              ) : (
-                <div className="bg-card rounded-xl border border-border overflow-hidden shadow-sm">
-                  <div className="overflow-x-auto">
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    { id: 'foods', label: 'Foods', icon: Database },
+                    { id: 'conditions', label: 'Condition Rules', icon: ShieldAlert },
+                    { id: 'templates', label: 'Templates', icon: FileText },
+                    { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+                  ] as const
+                ).map(({ id, label, icon: Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setActiveTab(id)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border ${
+                      activeTab === id
+                        ? 'bg-primary text-primary-foreground border-primary'
+                        : 'bg-card text-foreground border-border hover:bg-muted'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </header>
+
+            {error && (
+              <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm flex justify-between items-center">
+                <span>{error}</span>
+                <button type="button" onClick={() => setError(null)} aria-label="Dismiss error">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
+            {activeTab === 'foods' && (
+              <div className="space-y-4">
+                <div className="flex flex-col sm:flex-row justify-between gap-3">
+                  <div className="relative max-w-sm w-full">
+                    <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-foreground/40" />
+                    <input
+                      value={search}
+                      onChange={e => setSearch(e.target.value)}
+                      placeholder="Search foods…"
+                      className="w-full pl-9 pr-4 py-2 bg-card border border-border rounded-lg text-sm"
+                    />
+                  </div>
+                  <Button onClick={() => setIsAddFoodOpen(true)} className="gap-2">
+                    <Plus className="w-4 h-4" /> Add Food
+                  </Button>
+                </div>
+
+                {loading ? (
+                  <div className="flex justify-center py-16"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
+                ) : (
+                  <div className="bg-card rounded-xl border border-border overflow-x-auto">
                     <table className="w-full text-left text-sm">
-                      <thead className="bg-transparent text-foreground-muted border-b border-border font-medium">
+                      <thead className="border-b border-border text-foreground/60">
                         <tr>
-                          <th className="px-6 py-3">Name</th>
-                          <th className="px-6 py-3">Category</th>
-                          <th className="px-6 py-3">Diet</th>
-                          <th className="px-6 py-3 text-right">Cal</th>
-                          <th className="px-6 py-3 text-right">P (g)</th>
-                          <th className="px-6 py-3 text-right">C (g)</th>
-                          <th className="px-6 py-3 text-right">F (g)</th>
-                          <th className="px-6 py-3 text-center">Actions</th>
+                          <th className="px-4 py-3">Name</th>
+                          <th className="px-4 py-3">Category</th>
+                          <th className="px-4 py-3">Diet</th>
+                          <th className="px-4 py-3 text-right">kcal</th>
+                          <th className="px-4 py-3 text-right">Na (mg)</th>
+                          <th className="px-4 py-3 text-right">K (mg)</th>
+                          <th className="px-4 py-3 text-right">Added Sugar (g)</th>
+                          <th className="px-4 py-3">Source</th>
+                          <th className="px-4 py-3 text-center">Delete</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className="divide-y divide-border">
                         {filteredFoods.length === 0 ? (
-                          <tr><td colSpan={8} className="text-center py-10 text-foreground-muted">No foods found.</td></tr>
+                          <tr><td colSpan={9} className="text-center py-10 text-foreground/50">No foods found.</td></tr>
                         ) : (
-                          filteredFoods.map((food) => (
-                            <tr key={food.food_id} className="hover:bg-transparent/50 transition-colors">
-                              <td className="px-6 py-4 font-semibold text-foreground">{food.name}</td>
-                              <td className="px-6 py-4"><span className="px-2.5 py-1 rounded bg-muted text-foreground-muted text-xs font-medium">{food.category}</span></td>
-                              <td className="px-6 py-4"><span className="px-2.5 py-1 rounded bg-muted text-foreground-muted text-xs font-medium">{food.diet_style}</span></td>
-                              <td className="px-6 py-4 text-right font-medium">{food.calories}</td>
-                              <td className="px-6 py-4 text-right text-primary font-medium">{food.protein_g}</td>
-                              <td className="px-6 py-4 text-right text-secondary font-medium">{food.carbs_g}</td>
-                              <td className="px-6 py-4 text-right text-secondary font-medium">{food.fat_g}</td>
-                              <td className="px-6 py-4">
-                                <div className="flex justify-center gap-2">
-                                  <button onClick={() => handleDeleteFood(food.food_id)} className="p-1.5 text-foreground-muted hover:text-red-600 hover:bg-card rounded transition-colors">
-                                    <Trash2 className="w-4 h-4" />
-                                  </button>
-                                </div>
+                          filteredFoods.map(food => (
+                            <tr key={food.food_id}>
+                              <td className="px-4 py-3 font-medium">{food.name}</td>
+                              <td className="px-4 py-3">{food.category}</td>
+                              <td className="px-4 py-3">{food.diet_style}</td>
+                              <td className="px-4 py-3 text-right">{food.calories}</td>
+                              <td className="px-4 py-3 text-right">{food.sodium_mg}</td>
+                              <td className="px-4 py-3 text-right">{food.potassium_mg ?? 'unknown'}</td>
+                              <td className="px-4 py-3 text-right">{food.added_sugar_g ?? 'unknown'}</td>
+                              <td className="px-4 py-3 text-xs text-foreground/60">{food.fdc_id ? `FDC ${food.fdc_id}` : food.data_source}</td>
+                              <td className="px-4 py-3 text-center">
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteFood(food.food_id)}
+                                  className="p-1.5 text-foreground/50 hover:text-red-600 rounded"
+                                  aria-label={`Delete ${food.name}`}
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
                               </td>
                             </tr>
                           ))
@@ -235,165 +355,221 @@ export default function AdminDashboardPage() {
                       </tbody>
                     </table>
                   </div>
-                </div>
-              )}
-            </div>
-          )}
+                )}
+              </div>
+            )}
 
-          {/* CONDITION RULES */}
-          {activeTab === "conditions" && (
-            <div>
-              <header className="mb-8">
-                <h1 className="text-3xl font-bold font-poppins text-foreground">Condition Rules</h1>
-                <p className="text-foreground-muted mt-1">Edit JSON constraint rules per condition severity.</p>
-              </header>
-              {loading ? (
-                <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 text-secondary animate-spin" /></div>
-              ) : (
-                <div className="bg-card rounded-xl border border-border overflow-hidden shadow-sm">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-sm">
-                      <thead className="bg-transparent text-foreground-muted border-b border-border font-medium">
-                        <tr>
-                          <th className="px-6 py-3">Condition</th>
-                          <th className="px-6 py-3">Category</th>
-                          <th className="px-6 py-3">Severity</th>
-                          <th className="px-6 py-3">Rules (JSON)</th>
-                          <th className="px-6 py-3 text-center">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {conditions.map((cond) => (
-                          <tr key={cond.rule_id} className="hover:bg-transparent/50 transition-colors">
-                            <td className="px-6 py-4 font-semibold text-foreground">{cond.conditions?.name}</td>
-                            <td className="px-6 py-4"><span className="px-2.5 py-1 rounded bg-muted text-foreground-muted text-xs font-medium">{cond.conditions?.category}</span></td>
-                            <td className="px-6 py-4"><span className={`px-2.5 py-1 rounded text-xs font-bold ${cond.severity === 'severe' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'}`}>{cond.severity}</span></td>
-                            <td className="px-6 py-4 font-mono text-xs text-foreground-muted overflow-hidden text-ellipsis max-w-md">{JSON.stringify(cond.rules_json)}</td>
-                            <td className="px-6 py-4 text-center">
+            {activeTab === 'conditions' && (
+              <div className="bg-card rounded-xl border border-border overflow-x-auto">
+                {loading ? (
+                  <div className="flex justify-center py-16"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
+                ) : (
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b border-border text-foreground/60">
+                      <tr>
+                        <th className="px-4 py-3">Condition</th>
+                        <th className="px-4 py-3">Category</th>
+                        <th className="px-4 py-3">Verified</th>
+                        <th className="px-4 py-3">Source</th>
+                        <th className="px-4 py-3 text-center">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {conditions.length === 0 ? (
+                        <tr><td colSpan={5} className="text-center py-10 text-foreground/50">No condition rules found.</td></tr>
+                      ) : (
+                        conditions.map(rule => (
+                          <tr key={rule.id}>
+                            <td className="px-4 py-3 font-medium">{rule.condition_name}</td>
+                            <td className="px-4 py-3">{rule.category}</td>
+                            <td className="px-4 py-3">{rule.is_verified ? 'Verified' : 'Unverified'}</td>
+                            <td className="px-4 py-3 text-xs text-foreground/70 max-w-xs truncate">{rule.source_name || 'None'}</td>
+                            <td className="px-4 py-3 text-center">
                               <Button
-                                variant="outline" size="sm"
-                                onClick={() => { setEditingCondition(cond); setEditedRules(JSON.stringify(cond.rules_json, null, 2)); }}
-                                className="h-8"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  setEditingRule(rule);
+                                  setEditedMacros(JSON.stringify(rule.macronutrient_targets || {}, null, 2));
+                                  setEditedMicros(JSON.stringify(rule.micronutrient_constraints || {}, null, 2));
+                                  setEditedQuote(rule.source_quote || '');
+                                }}
                               >
-                                Edit Rules
+                                Edit Rule
                               </Button>
                             </td>
                           </tr>
-                        ))}
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            )}
+
+            {activeTab === 'templates' && (
+              <div className="space-y-4">
+                <div className="flex justify-end">
+                  <Button onClick={() => setIsAddTplOpen(true)} className="gap-2">
+                    <Plus className="w-4 h-4" /> Add Template
+                  </Button>
+                </div>
+                {loading ? (
+                  <div className="flex justify-center py-16"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
+                ) : (
+                  <div className="bg-card rounded-xl border border-border overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                      <thead className="border-b border-border text-foreground/60">
+                        <tr>
+                          <th className="px-4 py-3">Meal Type</th>
+                          <th className="px-4 py-3">Diet</th>
+                          <th className="px-4 py-3">Cuisine</th>
+                          <th className="px-4 py-3">Components</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {templates.length === 0 ? (
+                          <tr><td colSpan={4} className="text-center py-10 text-foreground/50">No templates found.</td></tr>
+                        ) : (
+                          templates.map(tpl => (
+                            <tr key={tpl.template_id}>
+                              <td className="px-4 py-3 font-medium">{tpl.meal_type}</td>
+                              <td className="px-4 py-3">{tpl.diet_style}</td>
+                              <td className="px-4 py-3">{tpl.cuisine}</td>
+                              <td className="px-4 py-3 text-xs text-foreground/70">
+                                {[tpl.protein_source, tpl.carb_source, tpl.vegetable, tpl.extra].filter(Boolean).join(' · ')}
+                              </td>
+                            </tr>
+                          ))
+                        )}
                       </tbody>
                     </table>
                   </div>
-                </div>
-              )}
-            </div>
-          )}
+                )}
+              </div>
+            )}
 
-          {/* ANALYTICS */}
-          {activeTab === "analytics" && (
-            <div>
-              <header className="mb-8">
-                <h1 className="text-3xl font-bold font-poppins text-foreground">Platform Analytics</h1>
-                <p className="text-foreground-muted mt-1">Real-time generation metrics and user volume.</p>
-              </header>
-              {loading ? (
-                <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 text-secondary animate-spin" /></div>
+            {activeTab === 'analytics' && (
+              loading ? (
+                <div className="flex justify-center py-16"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
               ) : stats ? (
-                <>
-                  <div className="grid md:grid-cols-4 gap-6 mb-8">
+                <div className="space-y-6">
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                     {[
-                      { label: "Total Users",      value: stats.total_users      },
-                      { label: "Meal Plans",        value: stats.total_meal_plans },
-                      { label: "Total Foods",       value: stats.total_foods      },
-                      { label: "Meals Logged",      value: stats.total_logs       },
+                      { label: 'Total Users', value: stats.total_users },
+                      { label: 'Meal Plans', value: stats.total_meal_plans },
+                      { label: 'Total Foods', value: stats.total_foods },
+                      { label: 'Meals Logged', value: stats.total_logs },
                     ].map(({ label, value }) => (
-                      <Card key={label} className="border-border shadow-sm">
-                        <CardContent className="p-6">
-                          <p className="text-sm font-medium text-foreground-muted mb-2">{label}</p>
-                          <p className="text-3xl font-bold text-foreground">{value?.toLocaleString() || 0}</p>
+                      <Card key={label} className="border-border">
+                        <CardContent className="p-5">
+                          <p className="text-xs text-foreground/60 mb-1">{label}</p>
+                          <p className="text-2xl font-bold">{value.toLocaleString()}</p>
                         </CardContent>
                       </Card>
                     ))}
                   </div>
-                  <Card className="border-border shadow-sm">
+                  <Card className="border-border">
                     <CardHeader>
-                      <CardTitle className="text-lg font-poppins text-foreground">Meal Plans Generated (Last 7 Days)</CardTitle>
+                      <CardTitle className="text-base">Meal Plans Generated (Last 7 Days)</CardTitle>
                     </CardHeader>
-                    <CardContent className="h-[350px] p-0 sm:p-6 sm:pt-0">
+                    <CardContent className="h-[300px]">
                       <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={chartData} margin={{ top: 20, right: 30, left: -20, bottom: 5 }}>
-                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-                          <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fill: '#64748B' }} dy={10} />
-                          <YAxis axisLine={false} tickLine={false} tick={{ fill: '#64748B' }} dx={-10} />
-                          <Tooltip cursor={{ fill: '#F1F5F9' }} contentStyle={{ borderRadius: '8px', border: '1px solid #E2E8F0' }} />
-                          <Bar dataKey="meals" fill="#22C55E" radius={[4, 4, 0, 0]} />
+                        <BarChart data={stats.chart_data || []}>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                          <XAxis dataKey="date" />
+                          <YAxis allowDecimals={false} />
+                          <Tooltip />
+                          <Bar dataKey="meals" fill="#166534" radius={[4, 4, 0, 0]} />
                         </BarChart>
                       </ResponsiveContainer>
                     </CardContent>
                   </Card>
-                </>
-              ) : null}
-            </div>
-          )}
+                </div>
+              ) : null
+            )}
+          </div>
         </main>
 
         {/* Add Food Dialog */}
         <Dialog open={isAddFoodOpen} onOpenChange={setIsAddFoodOpen}>
-          <DialogContent className="sm:max-w-md bg-card">
-            <DialogHeader>
-              <DialogTitle className="text-xl font-bold font-poppins text-foreground">Add New Food Item</DialogTitle>
-            </DialogHeader>
-            <div className="grid gap-4 py-4">
-              {[
-                { label: "Name",      key: "name",       type: "text",   placeholder: "e.g. Avocado" },
-                { label: "Category",  key: "category",   type: "text",   placeholder: "e.g. fat" },
-                { label: "Diet Style",key: "diet_style", type: "text",   placeholder: "vegan / vegetarian / nonveg" },
-                { label: "Calories",  key: "calories",   type: "number", placeholder: "kcal" },
-                { label: "Protein (g)",key:"protein_g",  type: "number", placeholder: "g" },
-                { label: "Carbs (g)", key: "carbs_g",    type: "number", placeholder: "g" },
-                { label: "Fat (g)",   key: "fat_g",      type: "number", placeholder: "g" },
-              ].map(({ label, key, type, placeholder }) => (
-                <div key={key} className="grid grid-cols-4 items-center gap-4">
-                  <label className="text-right text-sm font-medium text-foreground-muted">{label}</label>
-                  <input
-                    type={type}
-                    placeholder={placeholder}
-                    value={(newFood as any)[key]}
-                    onChange={e => setNewFood(prev => ({ ...prev, [key]: e.target.value }))}
-                    className="col-span-3 flex h-10 w-full rounded-md border border-border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
-                  />
-                </div>
-              ))}
+          <DialogContent className="sm:max-w-lg bg-card max-h-[90vh] overflow-y-auto">
+            <DialogHeader><DialogTitle>Add Food Item (per 100g)</DialogTitle></DialogHeader>
+            <div className="grid grid-cols-2 gap-3 py-2 text-sm">
+              <input className="col-span-2 px-3 py-2 border border-border rounded-lg" placeholder="Name *" value={newFood.name} onChange={e => setNewFood(p => ({ ...p, name: e.target.value }))} />
+              <input className="px-3 py-2 border border-border rounded-lg" placeholder="Category" value={newFood.category} onChange={e => setNewFood(p => ({ ...p, category: e.target.value }))} />
+              <select className="px-3 py-2 border border-border rounded-lg bg-card" value={newFood.diet_style} onChange={e => setNewFood(p => ({ ...p, diet_style: e.target.value }))}>
+                <option value="vegan">vegan</option>
+                <option value="veg">veg</option>
+                <option value="non-veg">non-veg</option>
+              </select>
+              <input className="px-3 py-2 border border-border rounded-lg" placeholder="Cuisine" value={newFood.cuisine} onChange={e => setNewFood(p => ({ ...p, cuisine: e.target.value }))} />
+              <input className="px-3 py-2 border border-border rounded-lg" type="number" placeholder="Calories (kcal)" value={newFood.calories} onChange={e => setNewFood(p => ({ ...p, calories: e.target.value }))} />
+              <input className="px-3 py-2 border border-border rounded-lg" type="number" placeholder="Protein (g)" value={newFood.protein_g} onChange={e => setNewFood(p => ({ ...p, protein_g: e.target.value }))} />
+              <input className="px-3 py-2 border border-border rounded-lg" type="number" placeholder="Carbs (g)" value={newFood.carbs_g} onChange={e => setNewFood(p => ({ ...p, carbs_g: e.target.value }))} />
+              <input className="px-3 py-2 border border-border rounded-lg" type="number" placeholder="Fat (g)" value={newFood.fat_g} onChange={e => setNewFood(p => ({ ...p, fat_g: e.target.value }))} />
+              <input className="px-3 py-2 border border-border rounded-lg" type="number" placeholder="Fiber (g)" value={newFood.fiber_g} onChange={e => setNewFood(p => ({ ...p, fiber_g: e.target.value }))} />
+              <input className="px-3 py-2 border border-border rounded-lg" type="number" placeholder="Total sugar (g)" value={newFood.sugar_g} onChange={e => setNewFood(p => ({ ...p, sugar_g: e.target.value }))} />
+              <input className="px-3 py-2 border border-border rounded-lg" type="number" placeholder="Added sugar (g, blank=unknown)" value={newFood.added_sugar_g} onChange={e => setNewFood(p => ({ ...p, added_sugar_g: e.target.value }))} />
+              <input className="px-3 py-2 border border-border rounded-lg" type="number" placeholder="Sodium (mg)" value={newFood.sodium_mg} onChange={e => setNewFood(p => ({ ...p, sodium_mg: e.target.value }))} />
+              <input className="px-3 py-2 border border-border rounded-lg" type="number" placeholder="Potassium (mg, blank=unknown)" value={newFood.potassium_mg} onChange={e => setNewFood(p => ({ ...p, potassium_mg: e.target.value }))} />
+              <input className="px-3 py-2 border border-border rounded-lg" placeholder="Source" value={newFood.data_source} onChange={e => setNewFood(p => ({ ...p, data_source: e.target.value }))} />
+              <input className="px-3 py-2 border border-border rounded-lg" placeholder="License" value={newFood.source_license} onChange={e => setNewFood(p => ({ ...p, source_license: e.target.value }))} />
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setIsAddFoodOpen(false)}>Cancel</Button>
-              <Button onClick={handleAddFood} className="bg-secondary hover:bg-primary text-white">Add Food</Button>
+              <Button onClick={handleAddFood} disabled={saving}>{saving ? 'Saving…' : 'Add Food'}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
 
-        {/* Edit Condition Dialog */}
-        <Dialog open={!!editingCondition} onOpenChange={(open) => { if (!open) setEditingCondition(null); }}>
-          <DialogContent className="sm:max-w-lg bg-card">
-            <DialogHeader>
-              <DialogTitle className="text-xl font-bold font-poppins text-foreground">
-                Edit Rule — {editingCondition?.conditions?.name} ({editingCondition?.severity})
-              </DialogTitle>
-            </DialogHeader>
-            <div className="py-4">
-              <p className="text-sm text-foreground-muted mb-2">Edit the JSON rules object below:</p>
-              <textarea
-                value={editedRules}
-                onChange={e => setEditedRules(e.target.value)}
-                className="w-full h-48 font-mono text-sm border border-border rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-500 resize-none"
-              />
+        {/* Add Template Dialog */}
+        <Dialog open={isAddTplOpen} onOpenChange={setIsAddTplOpen}>
+          <DialogContent className="sm:max-w-md bg-card">
+            <DialogHeader><DialogTitle>Add Meal Template</DialogTitle></DialogHeader>
+            <div className="grid gap-3 py-2 text-sm">
+              <select className="px-3 py-2 border border-border rounded-lg bg-card" value={newTpl.meal_type} onChange={e => setNewTpl(p => ({ ...p, meal_type: e.target.value }))}>
+                <option value="breakfast">breakfast</option>
+                <option value="lunch">lunch</option>
+                <option value="dinner">dinner</option>
+                <option value="snack">snack</option>
+              </select>
+              <select className="px-3 py-2 border border-border rounded-lg bg-card" value={newTpl.diet_style} onChange={e => setNewTpl(p => ({ ...p, diet_style: e.target.value }))}>
+                <option value="vegan">vegan</option>
+                <option value="veg">veg</option>
+                <option value="non-veg">non-veg</option>
+              </select>
+              <input className="px-3 py-2 border border-border rounded-lg" placeholder="Cuisine" value={newTpl.cuisine} onChange={e => setNewTpl(p => ({ ...p, cuisine: e.target.value }))} />
+              <input className="px-3 py-2 border border-border rounded-lg" placeholder="Protein source" value={newTpl.protein_source} onChange={e => setNewTpl(p => ({ ...p, protein_source: e.target.value }))} />
+              <input className="px-3 py-2 border border-border rounded-lg" placeholder="Carb source" value={newTpl.carb_source} onChange={e => setNewTpl(p => ({ ...p, carb_source: e.target.value }))} />
+              <input className="px-3 py-2 border border-border rounded-lg" placeholder="Vegetable" value={newTpl.vegetable} onChange={e => setNewTpl(p => ({ ...p, vegetable: e.target.value }))} />
+              <input className="px-3 py-2 border border-border rounded-lg" placeholder="Extra" value={newTpl.extra} onChange={e => setNewTpl(p => ({ ...p, extra: e.target.value }))} />
             </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => setEditingCondition(null)}>Cancel</Button>
-              <Button onClick={handleSaveCondition} className="bg-secondary hover:bg-primary text-white">Save Rules</Button>
+              <Button variant="outline" onClick={() => setIsAddTplOpen(false)}>Cancel</Button>
+              <Button onClick={handleAddTemplate} disabled={saving}>{saving ? 'Saving…' : 'Add Template'}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
 
+        {/* Edit Condition Rule Dialog */}
+        <Dialog open={!!editingRule} onOpenChange={open => { if (!open) setEditingRule(null); }}>
+          <DialogContent className="sm:max-w-lg bg-card">
+            <DialogHeader><DialogTitle>Edit Rule — {editingRule?.condition_name}</DialogTitle></DialogHeader>
+            <div className="space-y-3 py-2 text-sm">
+              <label className="block font-medium">Macronutrient Targets (JSON)</label>
+              <textarea value={editedMacros} onChange={e => setEditedMacros(e.target.value)} className="w-full h-28 font-mono text-xs border border-border rounded-lg p-2" />
+              <label className="block font-medium">Micronutrient Constraints (JSON)</label>
+              <textarea value={editedMicros} onChange={e => setEditedMicros(e.target.value)} className="w-full h-28 font-mono text-xs border border-border rounded-lg p-2" />
+              <label className="block font-medium">Source Passage</label>
+              <textarea value={editedQuote} onChange={e => setEditedQuote(e.target.value)} className="w-full h-20 text-xs border border-border rounded-lg p-2" />
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setEditingRule(null)}>Cancel</Button>
+              <Button onClick={handleSaveRule} disabled={saving}>{saving ? 'Saving…' : 'Save Rule'}</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     </AuthGuard>
   );

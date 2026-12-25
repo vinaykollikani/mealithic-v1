@@ -274,7 +274,7 @@ export default function LandingPage() {
               {[
                 {
                   title: "Medical Rule Engine",
-                  desc: "Our engine rigorously filters all meal suggestions against clinical parameters for 30+ health conditions.",
+                  desc: "Filters meals against guideline-verified limits for Type 2 Diabetes (ADA 2026) and Hypertension (2025 AHA/ACC & DASH).",
                   icon: Stethoscope,
                   color: "text-primary",
                   bg: "bg-muted",

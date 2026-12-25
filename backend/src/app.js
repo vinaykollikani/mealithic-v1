@@ -33,6 +33,7 @@ const app = express();
 // FIX BUG-9: Allow multiple origins; read from env for deploy flexibility
 const allowedOrigins = [
   process.env.FRONTEND_URL || 'http://localhost:3000',
+  'http://127.0.0.1:3000',
   'http://localhost:3001',
   'http://localhost:3002',
 ];
@@ -100,10 +101,12 @@ app.use((err, _req, res, _next) => {
 
 // Port 5000 is reserved by macOS AirPlay — use 5001 by default
 const PORT = process.env.PORT || 5001;
-app.listen(PORT, () => {
-  console.log(`\n🚀 Mealithic backend running on port ${PORT}`);
-  console.log(`   Health check : http://localhost:${PORT}/health`);
-  console.log(`   Allowed CORS : ${allowedOrigins.join(', ')}\n`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`\n🚀 Mealithic backend running on port ${PORT}`);
+    console.log(`   Health check : http://localhost:${PORT}/health`);
+    console.log(`   Allowed CORS : ${allowedOrigins.join(', ')}\n`);
+  });
+}
 
 module.exports = app;

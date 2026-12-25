@@ -1,485 +1,105 @@
-# 🍽️ Mealithic
+# Mealithic
 
-### AI-Assisted Medical Nutrition Planning System
+Evidence-based 7-day meal planning built with Next.js, Express, Supabase (PostgreSQL + RLS), and a Python FastAPI ML ranking service.
 
-Mealithic is an **AI-powered nutrition planning platform** that generates personalized, medically-safe meal plans based on a user's health conditions, dietary preferences, and lifestyle.
-
-Unlike traditional calorie trackers, Mealithic integrates **medical nutrition rules, machine learning recommendations, and AI-generated recipes** to create intelligent diet plans tailored to individual health needs.
+> **Medical disclaimer:** Mealithic is not a substitute for professional medical advice, diagnosis, or treatment. Always consult a qualified physician or registered dietitian before changing your diet.
 
 ---
 
-# 🚀 Features
+## Current Stack
 
-### 🧬 Personalized Medical Nutrition
-
-* Supports **24 permanent medical conditions**
-* Supports **6 temporary health conditions**
-* Generates **medically compliant meal plans**
-
-### 📅 Smart 7-Day Meal Plans
-
-* Automatically generates **weekly meal plans**
-* Balanced nutrition with **calorie and macro tracking**
-
-### 🤖 AI-Generated Recipes
-
-* AI generates **ingredients and cooking instructions**
-* Nutrition explanations for each meal
-
-### 🔄 Smart Meal Swap
-
-* Replace meals while **maintaining nutrition constraints**
-
-### 🧠 Machine Learning Meal Ranking
-
-* ML model learns user preferences
-* Suggests meals users are more likely to enjoy
-
-### 💬 AI Nutrition Chatbot
-
-* Ask questions about:
-
-  * diet
-  * health conditions
-  * nutrition
-  * food substitutions
-
-### 📊 Nutrition Insights Dashboard
-
-* calorie tracking
-* macro distribution charts
-* nutrition trend analytics
+- **Frontend:** Next.js `16.5.3` (App Router, React 19, TypeScript, Tailwind CSS)
+- **Backend:** Node.js `22`, Express `5.2.1`, `@supabase/supabase-js`, `express-rate-limit`
+- **Database:** Supabase PostgreSQL with Row-Level Security (`supabase/migrations/`) and `is_admin` INSERT/UPDATE escalation guard trigger
+- **ML Ranking Service:** Python `3.12`, FastAPI, scikit-learn (`RandomForestClassifier` trained on synthetic rule-derived data — fallback returns neutral `0.5` score when service is down)
+- **Optional LLM (Chatbot & AI Recipes):** Groq API (`GROQ_API_KEY`). Without a key, `/api/chatbot/ask` returns HTTP `503` and `/api/recipes/:mealId` uses deterministic fallback recipes with `added_sugar: null` when unknown.
 
 ---
 
-# 🏗️ System Architecture
+## Supported Conditions (Evidence Policy)
 
-Mealithic uses a **multi-layer modular architecture**.
+Mealithic **only** enables conditions whose numeric dietary limits trace directly to current published guidelines with verbatim source passages. All other 22 permanent conditions and all 6 temporary conditions from earlier prototypes are **hidden** in the UI, API, and database (`is_supported = false`).
 
-```
-Frontend (Next.js + Tailwind)
-        │
-        ▼
-Backend API (Node.js + Express)
-        │
-        ▼
-Rule Engine + Meal Generator
-        │
-        ▼
-PostgreSQL Database
-        │
-        ▼
-ML Microservice (FastAPI + Scikit-Learn)
-        │
-        ▼
-AI Services (OpenAI)
-```
+| Condition | Limits Applied | Guideline Source | Status |
+|---|---|---|---|
+| **Type 2 Diabetes** | Fiber `>= 14 g / 1,000 kcal`; Sodium `< 2,300 mg/day`; Protein `0.8–1.5 g/kg/day` (floor `0.8 g/kg`); Free/added sugars `< 10% kcal`; no universal carb % cap | [ADA Standards of Care in Diabetes—2026, Section 5](https://pmc.ncbi.nlm.nih.gov/articles/PMC12690188/) (`doi:10.2337/dc26-S005`); [WHO Healthy Diet Fact Sheet (Jan 26, 2026)](https://www.who.int/news-room/fact-sheets/detail/healthy-diet) | **Supported** |
+| **Hypertension** | Sodium `< 2,300 mg/day` (ideal `< 1,500 mg/day`, **no severity split**); Dietary potassium `3,500–5,000 mg/day` from food; Total fat `<= 27% kcal`; Saturated fat `<= 6% kcal`; Cholesterol `<= 150 mg/day`; Fiber `>= 30 g/day` | [2025 AHA/ACC High Blood Pressure Guideline (Table 2)](https://pmc.ncbi.nlm.nih.gov/articles/PMC12617343/); [NHLBI DASH Eating Plan (2,100 kcal)](https://www.nhlbi.nih.gov/files/docs/public/heart/new_dash.pdf) | **Supported** |
+| **Safe minimum calorie floor** | `>= 1,200 kcal/day` (female), `>= 1,500 kcal/day` (male / other / unspecified) enforced in backend | [Harvard Health Publishing (Apr 3, 2024)](https://www.harvardhealth.org/healthy-aging-and-longevity/calorie-counting-made-easy) | **Enforced** |
+| **General adult reference** | Saturated fat `< 10% kcal`, sodium `< 2,300 mg/day`, limit added sugars & ultra-processed foods | [Dietary Guidelines for Americans, 2025–2030](https://www.realfood.gov/documents/DGA.pdf) (replaces 2020–2025) | **Baseline** |
 
----
+### Clinical Safety Screen
+Before generating a meal plan, users must complete the 6-item safety screen (`user_safety_screen`). If **any** of the following apply (or `age < 18`, or screen incomplete), automated meal generation is **blocked** (`428` incomplete / `403 CLINICIAN_REQUIRED`):
+1. Kidney disease
+2. Medications that affect potassium (e.g., ACE inhibitors, ARBs, potassium-sparing diuretics)
+3. Pregnancy
+4. Age under 18
+5. Insulin or glucose-lowering medications
+6. Food allergies including celiac disease
 
-# 🧩 Core Modules
-
-| Module                   | Description                                         |
-| ------------------------ | --------------------------------------------------- |
-| Onboarding System        | Collects user health profile                        |
-| Metabolic Calculator     | Calculates BMR, BMI, calorie targets                |
-| Rule Engine              | Converts medical conditions → nutrition constraints |
-| Meal Generator           | Creates candidate meals                             |
-| ML Recommendation Engine | Ranks meals using machine learning                  |
-| AI Recipe Generator      | Creates recipes using OpenAI                        |
-| Nutrition Chatbot        | Personalized AI nutrition assistant                 |
-| Admin Dashboard          | Manage foods, rules, and datasets                   |
+### Added Sugar Integrity
+`foods.added_sugar_g` and `meals.total_added_sugar` are stored separately from total `sugar_g`. USDA SR Legacy (2018-04) does not report added sugars (nutrient #539), so seeded foods store `added_sugar_g = NULL` and the UI displays `unknown`. Total sugar is **never** substituted for added sugar.
 
 ---
 
-# 🧑‍⚕️ Supported Health Conditions
+## Food & Template Data Provenance
 
-### Permanent Conditions (24)
-
-**Metabolic Disorders**
-
-* Type 2 Diabetes
-* Prediabetes
-* Metabolic Syndrome
-* Obesity
-
-**Cardiovascular**
-
-* Hypertension
-* High Cholesterol
-* Heart Disease
-* Stroke Risk
-
-**Digestive Health**
-
-* IBS
-* GERD
-* Celiac Disease
-* Lactose Intolerance
-
-**Kidney & Liver**
-
-* Chronic Kidney Disease
-* Kidney Stones
-* Fatty Liver
-* High Uric Acid (Gout)
-
-**Hormonal Health**
-
-* Hypothyroidism
-* Hyperthyroidism
-* PCOS
-* Hormonal Imbalance
-
-**Nutrient Deficiencies**
-
-* Iron Deficiency
-* Vitamin D Deficiency
-* Vitamin B12 Deficiency
-* Calcium Deficiency
+- **Source:** Official [USDA FoodData Central SR Legacy (2018-04)](https://fdc.nal.usda.gov/) JSON release (**43 foods** seeded in `database/seeds/002_usda_foods.sql`).
+- **License:** Public Domain (U.S. Government Work, 17 U.S.C. § 105). Every row records `fdc_id`, `data_source`, `source_license`, and `source_url`.
+- **Meal templates:** **66 templates** (`database/seeds/003_meal_templates.sql`) built strictly from exact seeded USDA food names across `breakfast`, `lunch`, `dinner`, `mid_morning_snack`, `evening_snack`, `post_dinner_snack`, and `snack` × `vegan`, `veg`, `non-veg`.
 
 ---
 
-### Temporary Conditions (6)
+## Local Setup (One-Command Database Rebuild)
 
-* Diarrhea
-* Constipation
-* Fever Recovery
-* Cold / Flu
-* Food Poisoning
-* Dehydration
+1. **Prerequisites:** Docker, Node.js 22+, Python 3.12+
+2. **Database (local Supabase CLI):**
+   ```bash
+   ./database/setup.sh
+   ```
+   Starts local Supabase (`supabase start`), runs all migrations in `supabase/migrations/`, and applies all 3 idempotent seed files (`001_conditions_and_rules.sql`, `002_usda_foods.sql`, `003_meal_templates.sql`).
+3. **Environment files:** Copy `backend/.env.example` → `backend/.env` and `frontend/.env.example` → `frontend/.env.local` and fill in values from `npx supabase status -o env`. Optionally set `GROQ_API_KEY`. **Never commit `.env` files.**
+4. **Install & run services:**
+   ```bash
+   # ML service (:8000)
+   cd ml-service && python3 -m venv venv && ./venv/bin/pip install -r requirements.txt
+   ./venv/bin/python training/train_model.py
+   ./venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
 
-These temporarily adjust diet constraints without permanently changing the user's profile.
+   # Backend (:5001)
+   cd backend && npm install && npm start
 
----
-
-# 🛠️ Tech Stack
-
-### Frontend
-
-* Next.js
-* React
-* Tailwind CSS
-* Shadcn UI
-* Recharts
-
-### Backend
-
-* Node.js
-* Express.js
-* Prisma ORM
-* JWT Authentication
-
-### Database
-
-* PostgreSQL
-
-### Machine Learning
-
-* Python
-* FastAPI
-* Scikit-learn
-* Pandas
-
-### AI
-
-* OpenAI API
-
-### Deployment
-
-* Vercel (Frontend)
-* Render / Railway (Backend)
-* Neon PostgreSQL (Database)
+   # Frontend (:3000)
+   cd frontend && npm install && npm run build && npx next start -H 127.0.0.1 -p 3000
+   ```
 
 ---
 
-# 📂 Project Structure
+## Verification & Measured Coverage
 
-```
-mealithic/
-│
-├── frontend/           # Next.js web application
-│
-├── backend/            # Node.js API server
-│
-├── ml-service/         # Python ML microservice
-│
-├── datasets/           # Food and training datasets
-│
-├── scripts/            # Utility scripts
-│
-├── docs/               # Project documentation
-│
-└── README.md
-```
+- **Backend unit + real Supabase Postgres + API E2E tests:**
+  ```bash
+  cd backend && npm test
+  ```
+  Result: **10/10 pass, 0 fail, 0 skipped** — covers sex-specific calorie floors, Mifflin-St Jeor BMR, combined T2D + Hypertension rules (no sodium severity split, K+ 3,500–5,000 mg/day), `food_tags` & `added_sugar_g = NULL` integrity, `is_admin` INSERT/UPDATE trigger block, RLS isolation, 6-flag safety screen gate, RBAC (`403`/`200`), IDOR swap protection (`403`), meal plan persistence (`21/21` meals), duplicate log guard (`409`), deleted debug route `404`s, `503` without `GROQ_API_KEY`, and ML fallback (`0.5`).
+- **Frontend checks:**
+  - `npx tsc --noEmit`: **0 errors**
+  - `npm run build`: **PASS** (15/15 routes on Next.js `16.5.3`)
+  - `npm audit`: **0 vulnerabilities** (backend production `--omit=dev`: **0 vulnerabilities**; 2 dev-only moderate via `nodemon` → `minimatch`)
+- **Playwright E2E (Chromium):**
+  ```bash
+  python3 tests/e2e_playwright.py
+  ```
+  Result: **12/12 journeys pass**, 0 HTTP 5xx (excl. 503).
 
----
-
-# ⚙️ Installation
-
-### 1️⃣ Clone Repository
-
-```bash
-git clone https://github.com/your-username/mealithic.git
-cd mealithic
-```
+See [`FEATURES.md`](FEATURES.md) for the complete route-by-route verification matrix.
 
 ---
 
-### 2️⃣ Backend Setup
-
-```bash
-cd backend
-
-npm install
-
-npm run dev
-```
-
----
-
-### 3️⃣ Database Setup
-
-Install PostgreSQL and create database:
-
-```sql
-CREATE DATABASE mealithic;
-```
-
-Run migrations:
-
-```bash
-npx prisma migrate dev
-```
-
-Seed database:
-
-```bash
-node prisma/seed.js
-```
-
----
-
-### 4️⃣ ML Service Setup
-
-```bash
-cd ml-service
-
-python -m venv venv
-source venv/bin/activate
-
-pip install -r requirements.txt
-
-python training/train_model.py
-```
-
-Run ML server:
-
-```bash
-uvicorn app.main:app --reload
-```
-
----
-
-### 5️⃣ Frontend Setup
-
-```bash
-cd frontend
-
-npm install
-
-npm run dev
-```
-
-Frontend will run at:
-
-```
-http://localhost:3000
-```
-
----
-
-# 📊 Data Flow
-
-```
-User Onboarding
-      │
-      ▼
-Metabolic Calculator
-      │
-      ▼
-Rule Engine
-      │
-      ▼
-Food Filtering
-      │
-      ▼
-Meal Generator
-      │
-      ▼
-ML Ranking
-      │
-      ▼
-Meal Plan Generation
-      │
-      ▼
-User Dashboard
-```
-
----
-
-# 🧠 Machine Learning
-
-The ML model predicts **meal preference scores** using:
-
-### Features
-
-* protein
-* carbs
-* fat
-* fiber
-* calories
-* meal type
-* cuisine
-* user goal
-
-### Model
-
-Random Forest Classifier
-
-### Output
-
-```
-preference_score = probability(user likes meal)
-```
-
-Final ranking:
-
-```
-final_score =
-0.6 × ML Score
-+ 0.3 × Nutrition Score
-+ 0.1 × Cuisine Match
-```
-
----
-
-# 🤖 AI Features
-
-### AI Recipe Generator
-
-Automatically generates:
-
-* ingredient list
-* cooking instructions
-* nutrition explanation
-
-### Nutrition Chatbot
-
-Users can ask questions like:
-
-```
-Can I eat rice with diabetes?
-Suggest a high protein vegetarian snack.
-What foods improve iron levels?
-```
-
----
-
-# 🧑‍💻 Development Workflow
-
-The project supports **two development modes**.
-
-### Manual Development
-
-Backend + database implementation.
-
-### Vibe Coder Assisted
-
-UI generation using AI tools like:
-
-* v0.dev
-* Bolt.new
-* Lovable
-
-This dramatically reduces UI development time.
-
----
-
-# 🧪 Testing
-
-Test the following flows:
-
-* User signup/login
-* Onboarding flow
-* Rule engine constraints
-* Meal plan generation
-* Meal swap feature
-* Recipe generation
-* AI chatbot responses
-
----
-
-# 🚀 Deployment
-
-### Frontend
-
-Vercel
-
-### Backend
-
-Render / Railway
-
-### Database
-
-Neon PostgreSQL
-
----
-
-# 📘 Documentation
-
-Full implementation guide included in the repository.
-
-It contains:
-
-* environment setup
-* database schema
-* backend implementation
-* rule engine algorithms
-* ML model training
-* UI generation guide
-
----
-
-# 🎓 Academic Project
-
-This project was developed as a **Final Semester Project** focusing on **AI-assisted medical nutrition planning systems**.
-
-The goal is to demonstrate how **rule-based medical nutrition, machine learning, and AI assistants** can be combined to deliver personalized diet recommendations.
-
----
-
-# 📄 License
-
-MIT License
-
----
-
-# ⭐ Contributing
-
-Contributions are welcome.
-
-1. Fork the repository
-2. Create a feature branch
-3. Commit changes
-4. Open a pull request
-
----
-
-# 🙌 Acknowledgements
-
-* OpenAI API
-* Prisma ORM
-* FastAPI
-* Next.js
-* Tailwind CSS
+## Known Limitations / Unfinished Items
+
+- Live AI chat and AI-generated recipes require `GROQ_API_KEY` (not configured locally).
+- ML ranking model trains on synthetic rule-derived data (`ml-service/training/train_model.py`); no real user preference dataset exists yet.
+- 22 permanent and 6 temporary conditions remain unsupported and hidden until sourced from published guidelines.
+- Migrations have been applied to **local Supabase CLI only** — not yet applied to any cloud Supabase project.
+- ESLint on `frontend/` still reports `14` errors (`react-hooks/set-state-in-effect`) and `36` warnings (down from `86` errors / `64` warnings).
+- Previously leaked credentials identified in git history (`readme.md` / deleted `MEALITHIC_CODEBASE_FINAL.md` in commit `edd8eea`) must be rotated; history was not rewritten.

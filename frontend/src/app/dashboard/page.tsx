@@ -399,6 +399,13 @@ export default function DashboardPage() {
 
   const planWarnings = useMemo<PlanAlert[]>(() => {
     const out: PlanAlert[] = [];
+    if (weeklyPlan?.plan_status === 'needs_attention') {
+      const count = Array.isArray(weeklyPlan?.unmet_days) ? weeklyPlan.unmet_days.length : 0;
+      out.push({
+        message: `Not a normal complete plan: ${count || 'some'} day(s) could not meet all nutrition targets within your limits. Review the Meal Plan tab for exact unmet targets and reasons.`,
+        type: 'error',
+      });
+    }
     const addedNotice = weeklyPlan?.added_sugar_notice;
     if (typeof addedNotice === 'string' && addedNotice) {
       out.push({ message: addedNotice, type: 'warning' });

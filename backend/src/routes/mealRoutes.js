@@ -27,10 +27,19 @@ function computeWeeklyStats(items) {
   for (const item of items || []) {
     const idx = Math.max(0, Math.min(6, Number(item.day_number || 1) - 1));
     const meal = item.meals || {};
-    stats[idx].calories += Number(meal.total_calories || 0);
-    stats[idx].protein += Number(meal.total_protein || 0);
-    stats[idx].carbs += Number(meal.total_carbs || 0);
-    stats[idx].fat += Number(meal.total_fat || 0);
+    if (Array.isArray(item.food_portions) && item.food_portions.length > 0) {
+      for (const p of item.food_portions) {
+        stats[idx].calories += Number(p.calories || 0);
+        stats[idx].protein += Number(p.protein_g || 0);
+        stats[idx].carbs += Number(p.carbs_g || 0);
+        stats[idx].fat += Number(p.fat_g || 0);
+      }
+    } else {
+      stats[idx].calories += Number(meal.total_calories || 0);
+      stats[idx].protein += Number(meal.total_protein || 0);
+      stats[idx].carbs += Number(meal.total_carbs || 0);
+      stats[idx].fat += Number(meal.total_fat || 0);
+    }
   }
 
   return stats.map(row => ({
@@ -45,7 +54,7 @@ function computeWeeklyStats(items) {
 async function getLatestPlanForUser(userId) {
   const { data: plan, error } = await supabase
     .from('meal_plans')
-    .select('plan_id, created_at, calorie_target, start_date, end_date, constraints_used, generation_metadata')
+    .select('plan_id, created_at, calorie_target, start_date, end_date, constraints_used, generation_metadata, plan_status, unmet_days')
     .eq('user_id', userId)
     .order('created_at', { ascending: false })
     .limit(1)
@@ -64,6 +73,9 @@ async function getPlanItems(planId) {
       meal_id,
       day_number,
       meal_type,
+      food_portions,
+      portion_scale,
+      is_extra_slot,
       meals (
         meal_id,
         name,
@@ -123,6 +135,8 @@ router.get('/weekly', asyncHandler(async (req, res) => {
 
   return sendSuccess(res, {
     plan_id: plan.plan_id,
+    plan_status: compliance.plan_status,
+    unmet_days: compliance.unmet_days,
     calorie_target: plan.calorie_target,
     target_calories: plan.calorie_target,
     start_date: plan.start_date,

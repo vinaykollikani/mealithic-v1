@@ -1,24 +1,32 @@
 'use strict';
 
 // Full 72-profile x 7-day (504 days) nutrition compliance matrix test.
-// Uses real public.foods rows (USDA SR Legacy per 100g) and real portionGramsForFood().
+// Uses real public.foods rows (USDA SR Legacy per 100g) and real scaleDayToConstraints()
+// with sensible min/max gram bounds and automatic extra snacks/dishes when needed.
 // Does NOT loosen any clinical guideline limit. Prints every unmet limit honestly.
+// Also prints 3 full sample days (including the 3,800 kcal profile) with exact grams.
+//
+// NOTE: Hard-limit vs goal exit-code gating is intentionally paused pending user
+// approval of the guideline-cited split.
 
 const path = require('node:path');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 
 const { supabase } = require('../src/config/supabase');
 const { computeConstraintsFromData } = require('../src/services/ruleEngineService');
-const {
-  buildMealPlan,
-  normalizeDietStyle,
-  portionGramsForFood,
-} = require('../src/services/mealCompositionEngine');
+const { buildMealPlan, normalizeDietStyle } = require('../src/services/mealCompositionEngine');
+const { scaleDayToConstraints } = require('../src/services/portionScaler');
 const { evaluateDailyWarnings } = require('../src/services/mealOrchestrator');
 const cache = require('../src/utils/cache');
 
 const MEAL_TYPES_3 = ['breakfast', 'lunch', 'dinner'];
 const MEAL_TYPES_5 = ['breakfast', 'mid_morning_snack', 'lunch', 'evening_snack', 'dinner'];
+
+const SAMPLE_KEYS = new Set([
+  'vegan/indian/BOTH/male/high',
+  'non-veg/indian/BOTH/female/low',
+  'veg/global/T2D/female/high',
+]);
 
 async function main() {
   const [{ data: foods, error: fErr }, { data: rules, error: rErr }] = await Promise.all([
@@ -81,15 +89,18 @@ async function main() {
     added_sugar_unknown: 0,
     missing_slots: 0,
     diet_violations: 0,
+    extra_dishes_added: 0,
   };
   const DIET_RANK = { vegan: 0, veg: 1, 'non-veg': 2 };
   const summary = [];
+  const samples = [];
 
   for (const diet of diets) {
     for (const cuisine of cuisines) {
       for (const cs of condSets) {
         for (const sex of sexes) {
           for (const need of ['low', 'high']) {
+            const comboKey = `${diet}/${cuisine}/${cs.key}/${sex}/${need}`;
             const prof = profilesByNeed[need](sex);
             const verifiedRules = cs.names.map((n) => ruleByName.get(n)).filter(Boolean);
             const constraints = computeConstraintsFromData({ profile: prof, verifiedRules });
@@ -113,6 +124,7 @@ async function main() {
             const planItems = [];
             const comboFails = new Set();
             for (let day = 1; day <= 7; day++) {
+              const rawDayMeals = [];
               for (const mt of mealTypes) {
                 const meal = await buildMealPlan({
                   mealType: mt,
@@ -127,20 +139,49 @@ async function main() {
                   comboFails.add(`missing:${mt}`);
                   continue;
                 }
-                const ids = String(meal.food_ids || '').split(',').map((s) => s.trim()).filter(Boolean);
-                for (const id of ids) {
-                  const f = foodById.get(id);
+                rawDayMeals.push(meal);
+              }
+
+              const scaled = scaleDayToConstraints({
+                dayNumber: day,
+                meals: rawDayMeals,
+                allFoods: foods,
+                foodsById: foodById,
+                dietStyle: normalizeDietStyle(diet),
+                cuisine: [cuisine],
+                constraints,
+              });
+              checkCounts.extra_dishes_added += scaled.added_extra_count;
+
+              for (const sm of scaled.meals) {
+                for (const p of sm.food_portions || []) {
+                  const f = foodById.get(String(p.food_id));
                   if (f && DIET_RANK[f.diet_style] > DIET_RANK[diet]) {
                     checkCounts.diet_violations++;
                     comboFails.add(`diet:${f.name}`);
                   }
                 }
-                planItems.push({ day_number: day, meal_type: mt, meals: meal });
+                planItems.push({
+                  day_number: day,
+                  meal_type: sm.meal_type,
+                  food_portions: sm.food_portions,
+                  portion_scale: sm.portion_scale,
+                  is_extra_slot: sm.is_extra_slot,
+                  meals: sm,
+                });
+              }
+
+              if (day === 1 && SAMPLE_KEYS.has(comboKey)) {
+                samples.push({
+                  comboKey,
+                  constraints,
+                  scaled,
+                });
               }
             }
 
             const compliance = evaluateDailyWarnings(planItems, foodById, constraints);
-            let avg = { cal: 0, na: 0, k: 0, fib: 0, fat: 0, sat: 0, chol: 0 };
+            const avg = { cal: 0, na: 0, k: 0, fib: 0, fat: 0, sat: 0, chol: 0 };
             for (const d of compliance.days) {
               checkCounts.days++;
               avg.cal += d.calories / 7;
@@ -164,7 +205,7 @@ async function main() {
             }
 
             summary.push({
-              combo: `${diet}/${cuisine}/${cs.key}/${sex}/${need}`,
+              combo: comboKey,
               tgt: constraints.calories_target,
               cal: Math.round(avg.cal),
               na: Math.round(avg.na),
@@ -188,6 +229,7 @@ async function main() {
 
   console.log(`=== MATRIX TOTALS (72 profiles x 7 days = ${checkCounts.days} days) ===`);
   console.log(JSON.stringify(checkCounts, null, 2));
+
   console.log('\n=== PER-COMBO 7-DAY AVERAGES ===');
   for (const s of summary) {
     console.log(
@@ -196,6 +238,33 @@ async function main() {
       `fat=${String(s.fat).padStart(2)}/${String(s.fatMax).padStart(3)} sat=${String(s.sat).padStart(4)}/${String(s.satMax).padStart(2)} ` +
       `chol=${String(s.chol).padStart(3)} | ${s.fails || 'PASS'}`
     );
+  }
+
+  console.log('\n=== 3 SAMPLE DAYS WITH EXACT GRAM PORTIONS ===');
+  for (const smp of samples) {
+    const t = smp.scaled.totals;
+    const c = smp.constraints;
+    console.log(`\n--- ${smp.comboKey} | target=${c.calories_target} kcal (min ${c.calories_min}, max ${c.calories_max}) ---`);
+    console.log(
+      `Totals: cal=${t.calories} kcal, P=${t.protein_g}g, C=${t.carbs_g}g, F=${t.fat_g}g (max ${c.fat_max_g ?? '-'}), ` +
+      `Sat=${t.saturated_fat_g}g (max ${c.saturated_fat_max_g ?? '-'}), Fib=${t.fiber_g}g (min ${c.fiber_min_g ?? '-'}), ` +
+      `Na=${t.sodium_mg}mg (max ${c.sodium_max_mg ?? '-'}), K=${t.potassium_mg}mg (min ${c.potassium_min_mg ?? '-'}, max ${c.potassium_max_mg ?? '-'}), ` +
+      `Chol=${t.cholesterol_mg}mg (max ${c.cholesterol_max_mg ?? '-'}), AddedSugar=unknown`
+    );
+    if (smp.scaled.issues.length > 0) {
+      console.log('Unmet:', smp.scaled.issues.map(i => i.message).join(' | '));
+    }
+    for (const m of smp.scaled.meals) {
+      const tag = m.is_extra_slot ? ' [ADDED EXTRA]' : '';
+      console.log(`  [${m.meal_type}] ${m.name}${tag} (${m.total_calories} kcal)`);
+      for (const p of m.food_portions || []) {
+        console.log(`    - ${String(p.grams).padStart(3)} g  ${p.name} (${p.calories} kcal, K=${p.potassium_mg ?? '?'}mg, fib=${p.fiber_g}g)`);
+      }
+    }
+  }
+
+  if (checkCounts.missing_slots > 0 || checkCounts.diet_violations > 0) {
+    process.exit(1);
   }
 }
 

@@ -146,9 +146,19 @@ router.post('/confirm', protect, async (req, res) => {
       return sendError(res, 'Selected meal does not meet your diet style or condition limits', 400);
     }
 
+    let freshPortions = null;
+    const fids = String(targetMeal.food_ids || '').split(',').map(s => Number.parseInt(s.trim(), 10)).filter(n => Number.isInteger(n) && n > 0);
+    if (fids.length > 0) {
+      const { portionBoundsForFood, computeScaledFoodPortion } = require('../services/portionScaler');
+      const { data: foods } = await supabase.from('foods').select('*').in('food_id', fids);
+      if (Array.isArray(foods) && foods.length > 0) {
+        freshPortions = foods.map(f => computeScaledFoodPortion(f, portionBoundsForFood(f).base));
+      }
+    }
+
     const { error: updateErr } = await supabase
       .from('meal_plan_items')
-      .update({ meal_id: mealId })
+      .update({ meal_id: mealId, food_portions: freshPortions, portion_scale: 1 })
       .eq('item_id', itemId);
 
     if (updateErr) return sendError(res, updateErr.message, 500);

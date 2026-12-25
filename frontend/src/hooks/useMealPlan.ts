@@ -24,12 +24,33 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { generateMealPlan, getLoggedMeals, getWeeklyMeals } from "@/services/api";
 
+export interface FoodPortion {
+  food_id: string;
+  name: string;
+  category?: string;
+  grams: number;
+  calories: number;
+  protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+  saturated_fat_g?: number | null;
+  fiber_g?: number;
+  sugar_g?: number;
+  added_sugar_g?: number | null;
+  sodium_mg?: number;
+  potassium_mg?: number | null;
+  cholesterol_mg?: number | null;
+}
+
 export interface WeeklyMealRow {
   item_id: number;
   plan_id: number;
   meal_id: number;
   day_number: number;
   meal_type: string;
+  food_portions?: FoodPortion[] | null;
+  portion_scale?: number;
+  is_extra_slot?: boolean;
   meals?: {
     meal_id?: number;
     name?: string;
@@ -49,8 +70,15 @@ export interface WeeklyMealRow {
   };
 }
 
+export interface UnmetDay {
+  day_number: number;
+  reasons: string[];
+}
+
 export interface WeeklyPlanResponse {
   plan_id?: string;
+  plan_status?: 'valid' | 'needs_attention';
+  unmet_days?: UnmetDay[];
   calorie_target?: number;
   meal_plan_items?: WeeklyMealRow[];
   constraints_used?: Record<string, number | undefined>;

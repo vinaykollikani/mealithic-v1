@@ -76,18 +76,27 @@ function getIngredientPenalties(ingredients = [], conditions = []) {
 }
 
 /**
- * Get hard caps for a specific meal type
+ * Get hard sanity caps for a specific meal type, scaled to the user's calorie target
+ * so high-calorie users (e.g. 3,800 kcal) are not artificially blocked at 2,500 kcal.
  */
-function getMealTypeCaps(mealType) {
-  const type = String(mealType).toLowerCase().includes('snack') ? 'snack' : mealType.toLowerCase();
-  return MEAL_TYPE_CAPS[type] || MEAL_TYPE_CAPS.lunch;
+function getMealTypeCaps(mealType, caloriesTarget = 2000) {
+  const type = String(mealType).toLowerCase().includes('snack') ? 'snack' : String(mealType).toLowerCase();
+  const base = MEAL_TYPE_CAPS[type] || MEAL_TYPE_CAPS.lunch;
+  const target = Number(caloriesTarget);
+  const ratio = Number.isFinite(target) && target > 0 ? Math.max(0.6, target / 2000) : 1;
+  return {
+    max_calories: Math.round(base.max_calories * ratio),
+    max_fat: Math.round(base.max_fat * ratio),
+    max_sodium: base.max_sodium, // Daily sodium cap does not scale up with calories
+    max_carbs: Math.round(base.max_carbs * ratio),
+  };
 }
 
 /**
  * Check if a meal's nutrition exceeds hard caps
  */
-function validateNutritionCaps(nutrition = {}, mealType) {
-  const caps = getMealTypeCaps(mealType);
+function validateNutritionCaps(nutrition = {}, mealType, caloriesTarget = 2000) {
+  const caps = getMealTypeCaps(mealType, caloriesTarget);
   const violations = [];
 
   if (nutrition.calories > caps.max_calories) violations.push(`Calories (${nutrition.calories}) exceeds ${caps.max_calories}`);

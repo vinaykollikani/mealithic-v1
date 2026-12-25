@@ -45,6 +45,7 @@ const { applyConstraintFilter } = require('./mealEngine');
 const aiTemplateGenerator = require('./aiTemplateGenerator');
 const mealScoringEngine = require('./mealScoringEngine');
 const intelligentFoodMapper = require('./intelligentFoodMapper');
+const { portionBoundsForFood } = require('./portionScaler');
 
 // ─── Deterministic seeded randomness ──────────────────────────────────────────
 
@@ -264,22 +265,9 @@ async function mapTemplateFoodsForConditions(template, conditions = {}, strictVa
 
 // ─── Calculate meal totals ────────────────────────────────────────────────────
 
-// Serving size (grams) applied to per-100g USDA rows so meal totals reflect realistic portions.
+// Serving size (grams) applied to per-100g USDA rows so meal totals reflect realistic base portions.
 function portionGramsForFood(food) {
-  const tags = Array.isArray(food.food_tags) ? food.food_tags.map(t => String(t).toLowerCase()) : [];
-  if (!tags.includes('per_100g')) return 100; // Non-USDA custom rows are treated as 1 serving
-  const name = String(food.name || '').toLowerCase();
-  const cat = String(food.category || '').toLowerCase();
-  if (name.includes('chia') || name.includes('flaxseed')) return 15;
-  if (name.includes('almonds') || name.includes('walnuts') || name.includes('nuts')) return 25;
-  if (name.includes('avocado')) return 60;
-  if (name.includes('bread')) return 60;
-  if (cat === 'breakfast' && name.includes('dry')) return 50;
-  if (cat === 'staple') return 150;
-  if (cat === 'protein') return 120;
-  if (cat === 'vegetable') return 120;
-  if (cat === 'snack' || cat === 'side') return 100;
-  return 100;
+  return portionBoundsForFood(food).base;
 }
 
 function calculateMealTotals(foodItems) {
@@ -391,12 +379,16 @@ async function buildMealFromTemplate(template, dietStyle, userContext, condition
     const foodItems = mappingResult.foods;
     const totals = calculateMealTotals(foodItems);
 
-    // 2. Final Deterministic Medical Sanity Check
+    const mealCount = Math.max(2, Number(userContext?.meal_frequency) || 3);
+    const mealFactor = String(template.meal_type || '').includes('snack') ? 0.15 : (1 / Math.min(mealCount, 3));
+
+    // 2. Final Deterministic Medical Sanity Check (scaled to user's calorie target)
     const sanity = conditionValidator.medicalSanityCheck(
-      totals, 
-      ingredients.length > 0 ? ingredients : mappingResult.item_names, 
-      userContext?.conditions || [], 
-      template.meal_type
+      totals,
+      ingredients.length > 0 ? ingredients : mappingResult.item_names,
+      userContext?.conditions || [],
+      template.meal_type,
+      { caloriesTarget: conditions.calories_target || 2000, mealCount }
     );
 
     if (strictValidation && !sanity.safe) {
@@ -404,8 +396,6 @@ async function buildMealFromTemplate(template, dietStyle, userContext, condition
       return null;
     }
 
-    const mealCount = Math.max(2, Number(userContext?.meal_frequency) || 3);
-    const mealFactor = String(template.meal_type || '').includes('snack') ? 0.15 : (1 / Math.min(mealCount, 3));
     if (
       strictValidation &&
       conditions.cholesterol_max_mg != null &&
@@ -699,6 +689,9 @@ async function insertMeal(mealData) {
   delete payload.total_saturated_fat;  // Runtime only (not a column on public.meals)
   delete payload.total_potassium;      // Runtime only (not a column on public.meals)
   delete payload.total_cholesterol;    // Runtime only (not a column on public.meals)
+  delete payload.food_portions;        // Stored on meal_plan_items (per-user scaled grams)
+  delete payload.portion_scale;        // Stored on meal_plan_items
+  delete payload.is_extra_slot;        // Stored on meal_plan_items
   payload.total_calories = Math.round(Number(payload.total_calories || 0));
   if (payload.total_added_sugar === undefined) {
     payload.total_added_sugar = null;

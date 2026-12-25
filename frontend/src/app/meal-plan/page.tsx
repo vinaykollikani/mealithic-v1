@@ -14,13 +14,15 @@ import EmptyState from "@/components/EmptyState";
 import { MealCardPremium } from "@/components/MealCardPremium";
 import { generateRecipe, getSwapOptions, confirmSwap, logMeal } from "@/services/api";
 import { useUser } from "@/context/UserContext";
-import { useMealPlan } from "@/hooks/useMealPlan";
+import { useMealPlan, type FoodPortion } from "@/hooks/useMealPlan";
 import { formatMeal } from "@/lib/mealFormatter";
 
-// ─── Types (unchanged) ────────────────────────────────────────────────────────
+// ─── Types ────────────────────────────────────────────────────────────────────
 interface MealItem {
   meal_id: number; item_id: number; plan_id: number; name: string;
   items: string[]; meal_type: string;
+  food_portions?: FoodPortion[];
+  is_extra_slot?: boolean;
   total_calories: number; total_protein: number; total_carbs: number;
   total_fat: number; total_fiber?: number; cuisine?: string; insight?: string;
 }
@@ -101,13 +103,12 @@ function MealCardSkeleton() {
   );
 }
 
-// ─── Meal card (Redesigned Premium Version) ──────────────────────────────────
+// ─── Meal card ────────────────────────────────────────────────────────────────
 function MealCard({ meal, isLogged, onLog, onRecipe, onSwap, logging }: {
   meal: MealItem; isLogged: boolean;
   onLog: (m: MealItem) => void; onRecipe: (m: MealItem) => void; onSwap: (m: MealItem) => void;
   logging: boolean;
 }) {
-  // Convert to formatted meal using the mealFormatter utility
   const formattedMeal = formatMeal({
     meal_name: meal.name,
     meal_type: meal.meal_type,
@@ -123,7 +124,7 @@ function MealCard({ meal, isLogged, onLog, onRecipe, onSwap, logging }: {
   });
 
   return (
-    <div className={`${isLogged ? "opacity-75" : ""}`}>
+    <div className={`${isLogged ? "opacity-75" : ""} space-y-1.5`}>
       <MealCardPremium
         meal={formattedMeal}
         mealType={meal.meal_type}
@@ -134,6 +135,28 @@ function MealCard({ meal, isLogged, onLog, onRecipe, onSwap, logging }: {
         logging={logging}
         showLogButton={true}
       />
+      {((meal.food_portions && meal.food_portions.length > 0) || meal.is_extra_slot) && (
+        <div className="bg-white border border-gray-100 rounded-xl px-4 py-2.5 text-xs text-gray-600">
+          <div className="flex items-center justify-between mb-1">
+            <span className="font-semibold text-gray-700">Scaled portions</span>
+            {meal.is_extra_slot && (
+              <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold text-[10px]">
+                Added to meet target
+              </span>
+            )}
+          </div>
+          {meal.food_portions && meal.food_portions.length > 0 && (
+            <ul className="space-y-0.5">
+              {meal.food_portions.map((p, idx) => (
+                <li key={`${p.food_id}-${idx}`} className="flex justify-between gap-3">
+                  <span className="truncate">{p.name}</span>
+                  <span className="font-mono text-gray-800 shrink-0">{p.grams} g</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -329,14 +352,38 @@ export default function MealPlanPage() {
             total_fiber: m.total_fiber ?? 0, cuisine: m.cuisine || "", insight: "",
           });
         } else {
+          const portions = Array.isArray(item.food_portions) && item.food_portions.length > 0
+            ? item.food_portions
+            : undefined;
+          const sum = portions
+            ? portions.reduce(
+                (acc, p) => ({
+                  cal: acc.cal + Number(p.calories || 0),
+                  pro: acc.pro + Number(p.protein_g || 0),
+                  carb: acc.carb + Number(p.carbs_g || 0),
+                  fat: acc.fat + Number(p.fat_g || 0),
+                  fib: acc.fib + Number(p.fiber_g || 0),
+                }),
+                { cal: 0, pro: 0, carb: 0, fat: 0, fib: 0 }
+              )
+            : null;
           grouped[dayKey].push({
             meal_id: m.meal_id ?? item.meal_id, item_id: item.item_id, plan_id: item.plan_id,
             name: m.name || "",
-            items: Array.isArray(m.item_names) ? m.item_names.map((i) => typeof i === "string" ? i : String(i)) : ensureArray(m.name),
+            items: portions
+              ? portions.map((p) => p.name)
+              : Array.isArray(m.item_names)
+                ? m.item_names.map((i) => typeof i === "string" ? i : String(i))
+                : ensureArray(m.name),
             meal_type: item.meal_type || m.meal_type || "meal",
-            total_calories: m.total_calories ?? 0, total_protein: m.total_protein ?? 0,
-            total_carbs: m.total_carbs ?? m.carbs ?? 0, total_fat: m.total_fat ?? 0,
-            total_fiber: m.total_fiber ?? 0, cuisine: m.cuisine || "", insight: m.insight || "",
+            food_portions: portions,
+            is_extra_slot: Boolean(item.is_extra_slot),
+            total_calories: sum ? Math.round(sum.cal) : (m.total_calories ?? 0),
+            total_protein: sum ? Math.round(sum.pro * 10) / 10 : (m.total_protein ?? 0),
+            total_carbs: sum ? Math.round(sum.carb * 10) / 10 : (m.total_carbs ?? m.carbs ?? 0),
+            total_fat: sum ? Math.round(sum.fat * 10) / 10 : (m.total_fat ?? 0),
+            total_fiber: sum ? Math.round(sum.fib * 10) / 10 : (m.total_fiber ?? 0),
+            cuisine: m.cuisine || "", insight: m.insight || "",
           });
         }
       });
@@ -440,22 +487,38 @@ export default function MealPlanPage() {
               ))}
             </div>
 
-            {!isLoading && (Boolean(weeklyPlan?.added_sugar_notice) || (Array.isArray(weeklyPlan?.daily_warnings) && weeklyPlan.daily_warnings.length > 0)) && (
-              <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 space-y-1">
-                <p className="font-semibold flex items-center gap-1.5">
-                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                  Nutrition target notes
-                </p>
-                {typeof weeklyPlan?.added_sugar_notice === 'string' && weeklyPlan.added_sugar_notice && (
-                  <p>{weeklyPlan.added_sugar_notice}</p>
-                )}
-                {Array.isArray(weeklyPlan?.daily_warnings) && (() => {
-                  const dayNum = DAY_ABBR.indexOf(activeTab as typeof DAY_ABBR[number]) + 1;
-                  const dayMsgs = (weeklyPlan.daily_warnings as string[]).filter(w => w.startsWith(`Day ${dayNum}:`));
-                  return dayMsgs.map((msg, i) => <p key={i}>• {msg}</p>);
-                })()}
-              </div>
-            )}
+            {!isLoading && (() => {
+              const dayNum = DAY_ABBR.indexOf(activeTab as typeof DAY_ABBR[number]) + 1;
+              const dayMsgs = Array.isArray(weeklyPlan?.daily_warnings)
+                ? (weeklyPlan.daily_warnings as string[]).filter(w => w.startsWith(`Day ${dayNum}:`))
+                : [];
+              const isUnmet = weeklyPlan?.plan_status === 'needs_attention' || dayMsgs.length > 0;
+              return (
+                <>
+                  {isUnmet && dayMsgs.length > 0 && (
+                    <div className="mb-4 rounded-2xl border border-red-200 bg-red-50 p-4 text-xs text-red-900 space-y-1">
+                      <p className="font-semibold flex items-center gap-1.5">
+                        <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+                        {activeTab} cannot be shown as a normal valid plan
+                      </p>
+                      <p className="text-red-800">
+                        The following target(s) could not be met within realistic portion bounds and guideline limits:
+                      </p>
+                      {dayMsgs.map((msg, i) => <p key={i}>• {msg}</p>)}
+                    </div>
+                  )}
+                  {typeof weeklyPlan?.added_sugar_notice === 'string' && weeklyPlan.added_sugar_notice && (
+                    <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 space-y-1">
+                      <p className="font-semibold flex items-center gap-1.5">
+                        <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                        Unverifiable limit
+                      </p>
+                      <p>{weeklyPlan.added_sugar_notice}</p>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
 
             {/* ── Errors ──────────────────────────────────────────────────── */}
             {planError === "no_plan" && !isLoading ? (

@@ -349,23 +349,26 @@ function validateMealAgainstConstraints(mealNutrition = {}, conditions = [], con
  * The ultimate safety gate before a meal is allowed in a plan.
  * Rejects meals based on hard medical caps and ingredient red-flags.
  */
-function medicalSanityCheck(mealNutrition, ingredients, userConditions, mealType) {
+function medicalSanityCheck(mealNutrition, ingredients, userConditions, mealType, options = {}) {
   const flags = extractConditionFlags(userConditions);
-  const caps = require('./mealRealismHelper').getMealTypeCaps(mealType);
+  const caloriesTarget = Number(options.caloriesTarget || 2000);
+  const mealCount = Math.max(2, Number(options.mealCount || 3));
+  const caps = require('./mealRealismHelper').getMealTypeCaps(mealType, caloriesTarget);
   const realismHelper = require('./mealRealismHelper');
 
   const issues = [];
 
-  // 1. Check Hard Caps (Deterministic)
-  if (mealNutrition.total_calories > caps.max_calories * 1.1) {
+  // 1. Check Hard Caps (Deterministic, scaled to calorie target)
+  if (mealNutrition.total_calories > caps.max_calories * 1.15) {
     issues.push(`Extreme calorie excess: ${Math.round(mealNutrition.total_calories)} > ${caps.max_calories}`);
   }
 
-  // 2. Saturated Fat Safety — use actual saturated_fat_g when available (never fabricate from total_fat)
+  // 2. Saturated Fat Safety — use actual saturated_fat_g scaled to daily 6% kcal cap
   if ((flags.low_cholesterol || flags.has_hypertension) && mealNutrition.total_saturated_fat != null) {
-    const satFatLimit = 6; // g/meal (~18 g/day across 3 meals, aligned with DASH 6% kcal on ~2100 kcal ≈ 14 g/day + buffer)
+    const dailySatCap = Math.max(8, (caloriesTarget * 0.06) / 9);
+    const satFatLimit = Math.max(6, (dailySatCap / Math.min(mealCount, 3)) * 1.25);
     if (mealNutrition.total_saturated_fat > satFatLimit) {
-      issues.push(`Saturated fat exceeds meal target: ${Math.round(mealNutrition.total_saturated_fat * 10) / 10}g > ${satFatLimit}g`);
+      issues.push(`Saturated fat exceeds meal target: ${Math.round(mealNutrition.total_saturated_fat * 10) / 10}g > ${Math.round(satFatLimit * 10) / 10}g`);
     }
   }
 

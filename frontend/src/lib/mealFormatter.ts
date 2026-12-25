@@ -167,15 +167,6 @@ const CUISINE_NAMES: Record<string, string> = {
   fusion: "Fusion",
 };
 
-const MEAL_TYPE_EMOJIS: Record<string, string> = {
-  breakfast: "🌅",
-  mid_morning_snack: "☕",
-  lunch: "🍽️",
-  evening_snack: "🍽️",
-  dinner: "🌙",
-  post_dinner_snack: "🌙",
-};
-
 const MEAL_TYPE_DESCRIPTORS: Record<string, string> = {
   breakfast: "Morning",
   mid_morning_snack: "Mid-Morning",

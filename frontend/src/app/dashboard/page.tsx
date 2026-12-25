@@ -463,7 +463,7 @@ export default function DashboardPage() {
       <div className="min-h-screen bg-gray-50 flex font-sans">
         <Sidebar activePage="dashboard" />
 
-        <main className="flex-1 md:ml-55 p-4 sm:p-6 lg:p-10">
+        <main className="flex-1 min-w-0 md:ml-55 pt-18 p-4 sm:p-6 lg:p-10 md:pt-6">
           <div className="max-w-xl mx-auto space-y-5">
 
             {/* ── Greeting ────────────────────────────────────────────────── */}
@@ -471,9 +471,9 @@ export default function DashboardPage() {
               <div className="flex items-start justify-between">
                 <div>
                   <h1 className="text-xl font-bold text-gray-800 tracking-tight">
-                    {userName ? `Good day, ${userName} 👋` : "Good day 👋"}
+                    {userName ? `Good day, ${userName}` : "Good day"}
                   </h1>
-                  <p className="text-xs text-gray-400 mt-0.5">{today}</p>
+                  <p className="text-xs text-gray-500 mt-0.5">{today} · Demo, not medical advice.</p>
                 </div>
                 {/* Regenerate button in header */}
                 {!loadingPlan && (

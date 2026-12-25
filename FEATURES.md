@@ -20,7 +20,7 @@
 | `/meal-plan` (`src/app/meal-plan/page.tsx`) | 7-day plan persistence across refresh, nutrition target notes banner (`daily_warnings` + `added_sugar_notice`), swap dialog, recipe dialog (`title`/`why_this_works`/`added_sugar: unknown`), `showLogButton={true}` | `works` | Playwright step 5 (full reload persistence) + backend API E2E swap/log tests |
 | `/recipes` (`src/app/recipes/page.tsx`) | Double-unwrap bug fixed, shows `unknown` when `added_sugar` is `null` | `works` | Playwright step 8 + backend E2E `GET /api/recipes/:mealId` (`added_sugar === null`) |
 | `/insights` (`src/app/insights/page.tsx`) | `Mon`–`Sun` order, macro % by calories (`4/4/9`), real `getLoggedMeals()` summary card | `works` | Playwright step 6 (`Nutrition Insights` & `Logged Today` visible) |
-| `/chatbot` (`src/app/chatbot/page.tsx`) | Sends conversation `history`, displays real `503`/error messages | `blocked_external` | Page builds & renders; backend `POST /api/chatbot/ask` verified returning honest HTTP `503` without `GROQ_API_KEY` |
+| `/chatbot` (`src/app/chatbot/page.tsx`) | Hidden from `Sidebar` unless `NEXT_PUBLIC_ENABLE_CHATBOT=true`; returns `503` without `GROQ_API_KEY` | `blocked_external` | Hidden in demo mode; page builds & renders; backend `POST /api/chatbot/ask` verified returning honest HTTP `503` without `GROQ_API_KEY` |
 | `/temporary-conditions` (`src/app/temporary-conditions/page.tsx`) | Fixed API imports/unwrapping; honest empty state (all 6 legacy temp conditions lack verified guidelines) | `hidden_unsupported` | Playwright step 10 (`is_supported = true` filters out all unverified temp conditions) |
 | `/settings` (`src/app/settings/page.tsx`) | Profile + recalculation (BMI/BMR/target/sex floor), Clinical Safety Screen editor, preferences, supported conditions picker, sign out | `works` | Playwright steps 7 (`BMI`, `Clinical Safety Screen`, `Floor: 1,200 kcal/day`) & 11 (Sign out → `/login`) |
 | `/admin` (`src/app/admin/page.tsx`) | Admin-only guard (`requireAdmin`), foods CRUD, condition rules editor (real columns), meal templates tab, stats | `works` | Playwright step 9 (non-admin redirected to `/dashboard`) + backend RBAC tests (`403` non-admin, `200` admin) |
@@ -62,7 +62,7 @@
 
 | Check | Result |
 |---|---|
-| `database/setup.sh` (Supabase CLI local migrations + seeds) | `2` supported conditions, `2` condition rules with verbatim `source_quote`, `43` USDA SR Legacy foods (`added_sugar_g = NULL`, full provenance), `66` idempotent meal templates matching exact `foods.name` rows |
+| `database/setup.sh` (Supabase CLI local migrations + seeds) | `2` supported conditions, `2` condition rules with verbatim `source_quote`, `97` USDA SR Legacy foods (`added_sugar_g = NULL`, full provenance), `170` idempotent meal templates matching exact `foods.name` rows |
 | `prevent_admin_self_escalation()` trigger | Verified blocking `is_admin = true` on **both INSERT and UPDATE** for `authenticated` and `anon` (`phase2.test.js`) |
 | RLS isolation | Verified `authenticated` user `u2` reads `0` rows of `u1`'s `user_profiles` (`phase2.test.js`) |
 | Backend `npm audit --omit=dev` | **0 vulnerabilities** (down from 11 total / 1 critical / 6 high). Dev-only: 2 moderate (`nodemon` → `minimatch`) |

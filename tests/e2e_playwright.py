@@ -123,7 +123,7 @@ def run():
             expect(page.get_by_text("Daily totals")).to_be_visible(timeout=15000)
             page.reload(wait_until="networkidle")
             expect(page.get_by_text("Daily totals")).to_be_visible(timeout=15000)
-            assert "Breakfast" in page.inner_text("body")
+            assert "breakfast" in page.inner_text("body").lower()
 
             # 6. Open Insights page
             print("6. Checking /insights...")

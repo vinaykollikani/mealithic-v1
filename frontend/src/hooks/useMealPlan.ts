@@ -2,7 +2,6 @@
 
 // frontend/src/hooks/useMealPlan.ts — FIXED
 //
-// BUG-17 FIXED: refreshPlan() re-threw errors after setting state, which caused
 //               the caller (generatePlan) to also catch the error and set
 //               generationError to the "No meal plan" 404 message — even when the
 //               plan was successfully generated.  The component then showed an
@@ -10,12 +9,10 @@
 //               Fix: refreshPlan swallows 404 errors gracefully (sets no_plan
 //               state instead of throwing).
 //
-// BUG-18 FIXED: After generateMealPlan() the hook called refreshPlan() which
 //               would fetch GET /meals/weekly. But immediately after generation
 //               the plan items row may not be committed yet in Supabase if the
 //               DB write was async. Added a 500 ms grace delay before refresh.
 //
-// BUG-19 FIXED: The exported `isLoading` was named `loadingPlan` internally but
 //               the meal-plan page destructured it as `loadingPlan` which matched.
 //               However the hook also never exposed a top-level `isLoading` so any
 //               import that expected `isLoading` got undefined. Added `isLoading`
@@ -114,7 +111,6 @@ export function useMealPlan() {
   const [generationError, setGenerationError] = useState<string | null>(null);
 
   // ── refreshPlan ────────────────────────────────────────────────────────────
-  // FIX BUG-17: Does NOT re-throw; instead maps 404 to planError="no_plan"
   //             so the caller (generatePlan) sees a clean state.
   const refreshPlan = useCallback(async (): Promise<WeeklyPlanResponse | null> => {
     setLoadingPlan(true);
@@ -191,7 +187,6 @@ export function useMealPlan() {
   }, []);
 
   // ── generatePlan ───────────────────────────────────────────────────────────
-  // FIX BUG-17 + BUG-18: clear previous error, generate, grace-period, then
   // refresh without surfacing "no_plan" as an error to the user.
   const generatePlan = useCallback(async () => {
     setIsGenerating(true);
@@ -207,7 +202,6 @@ export function useMealPlan() {
 
       console.log("[useMealPlan] generatePlan: success, waiting for DB…");
 
-      // FIX BUG-18: give Supabase a moment to commit before fetching
       await sleep(500);
 
       await refreshPlan();
@@ -232,7 +226,7 @@ export function useMealPlan() {
   return {
     weeklyPlan,
     loggedMeals,
-    /** FIX BUG-19: expose both names so any destructure works */
+
     loadingPlan,
     isLoading: loadingPlan,
     planError,

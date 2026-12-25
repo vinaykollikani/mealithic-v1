@@ -34,7 +34,9 @@ export default function Sidebar({ activePage }: SidebarProps) {
     { id: 'meal-plan', label: 'My Meal Plan', icon: Calendar, href: '/meal-plan' },
     { id: 'recipes', label: 'Recipes', icon: Utensils, href: '/recipes' },
     { id: 'insights', label: 'Insights', icon: BarChart3, href: '/insights' },
-    { id: 'chatbot', label: 'Assistant', icon: Bot, href: '/chatbot' },
+    ...(process.env.NEXT_PUBLIC_ENABLE_CHATBOT === 'true'
+      ? [{ id: 'chatbot', label: 'Assistant', icon: Bot, href: '/chatbot' }]
+      : []),
     { id: 'settings', label: 'Settings', icon: Settings, href: '/settings' },
     ...(profile?.is_admin
       ? [{ id: 'admin', label: 'Admin', icon: Shield, href: '/admin' }]

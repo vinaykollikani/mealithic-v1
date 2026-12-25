@@ -213,7 +213,7 @@ export default function RecipeModal({ isOpen, onClose, mealId, mealName }: Recip
                   <ul className="space-y-2">
                     {recipe.tips.map((tip, idx) => (
                       <li key={idx} className="text-sm text-blue-700 flex gap-2">
-                        <span className="opacity-50 text-xs mt-0.5">★</span>
+                        <span className="opacity-50 text-xs mt-0.5">•</span>
                         {tip}
                       </li>
                     ))}

@@ -5,8 +5,8 @@
 
 import React, { useState, useCallback, useEffect, useMemo } from "react";
 import {
-  RotateCw, X, Check, AlertCircle, Sparkles,
-  Clock, ChefHat, Loader2, ArrowRight,
+  RotateCw, X, Check, AlertCircle,
+  Clock, ChefHat, Loader2,
 } from "lucide-react";
 import Sidebar from "@/components/Sidebar";
 import AuthGuard from "@/components/AuthGuard";
@@ -198,7 +198,7 @@ function DailySummary({ totals }: { totals: DailyTotals }) {
 function RecipeDialog({ recipe, loading, onClose }: { recipe: RecipeData|null; loading: boolean; onClose: () => void }) {
   if (!loading && !recipe) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/30 backdrop-blur-sm"
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/40"
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="bg-white w-full max-w-lg rounded-2xl border border-gray-100 shadow-2xl max-h-[85vh] overflow-hidden flex flex-col">
         <div className="flex items-center justify-between p-5 border-b border-gray-100">
@@ -278,7 +278,7 @@ function SwapDialog({ swapTarget, swapOptions, loading, onConfirm, onClose }: {
 }) {
   if (!swapTarget && !loading) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/30 backdrop-blur-sm"
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/40"
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="bg-white w-full max-w-md rounded-2xl border border-gray-100 shadow-2xl max-h-[80vh] overflow-hidden flex flex-col">
         <div className="flex items-center justify-between p-5 border-b border-gray-100">
@@ -458,14 +458,14 @@ export default function MealPlanPage() {
       <div className="min-h-screen bg-gray-50 flex font-sans">
         <Sidebar activePage="meal-plan" />
 
-        <main className="flex-1 md:ml-55 p-4 sm:p-6 lg:p-10">
+        <main className="flex-1 min-w-0 md:ml-55 pt-18 p-4 sm:p-6 lg:p-10 md:pt-6">
           <div className="max-w-2xl mx-auto">
 
             {/* ── Header ──────────────────────────────────────────────────── */}
             <header className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h1 className="text-xl font-bold text-gray-800 tracking-tight">Weekly Meal Plan</h1>
-                <p className="text-xs text-gray-400 mt-0.5">Personalised, condition-aware meals for the week.</p>
+                <p className="text-xs text-gray-500 mt-0.5">Demo, not medical advice. Scaled to your profile targets.</p>
               </div>
               {!isLoading && (
                 <button

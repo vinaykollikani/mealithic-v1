@@ -2,28 +2,24 @@
 
 // mealCompositionEngine.js — FIXED
 //
-// BUG-5 FIXED: loadMealTemplates filtered by BOTH diet_style AND cuisine but had
 //              no fallback if the cuisine column doesn't match (e.g. stored as an
 //              array vs a string). If the cuisine filter returned 0 rows the whole
 //              plan silently fell through to emergency meals.
 //              Fix: cuisine is now used as a soft hint (tried first; if 0 results,
 //              retried without cuisine filter).
 //
-// BUG-6 FIXED: mapTemplateFoodsForConditions skipped a food component if ANY
 //              ingredient lookup returned 0 rows (e.g. DB has no "Green Peas" row).
 //              A meal with only 1 or 2 mapped components then produced extremely
 //              low calorie totals and was often rejected downstream.
 //              Fix: continue (skip component) but only reject the whole meal when
 //              NO components could be mapped (foodItems.length === 0).
 //
-// BUG-7 FIXED: food_ids was stored as a comma-joined string (e.g. "1,2,3") but
 //              generateContentHash() expects either an array or a string. This was
 //              fine until food_ids was [] (empty array from emergency meals) and
 //              the hash differed from the DB row stored with the string form,
 //              causing duplicate-hash 500s on re-generate.
 //              Fix: food_ids is now always stored as an array of strings.
 //
-// BUG-8 FIXED: selectMealFromTemplates called attemptMealSelection with
 //              diversityTracker passed by reference AND with diversityTracker=null
 //              in relaxed attempts — but the tracker update happened only inside
 //              buildMealPlan AFTER the whole chain, meaning all four attempts
@@ -167,7 +163,6 @@ function matchesDiet(food, dietStyle) {
 }
 
 // ─── Load meal templates ───────────────────────────────────────────────────────
-// FIX BUG-5: Two-pass query — first with cuisine, then without as fallback.
 
 async function loadMealTemplates(mealType, dietStyle, cuisinePreference) {
   try {
@@ -217,7 +212,6 @@ async function loadMealTemplates(mealType, dietStyle, cuisinePreference) {
 }
 
 // ─── Map template components to real foods ────────────────────────────────────
-// FIX BUG-6: Only reject meal when NO components could be resolved.
 
 async function mapTemplateFoodsForConditions(template, conditions = {}, strictValidation = true) {
   try {
@@ -239,7 +233,6 @@ async function mapTemplateFoodsForConditions(template, conditions = {}, strictVa
         .limit(5);
 
       if (error || !foods || foods.length === 0) {
-        // FIX BUG-6: warn but don't abort — continue to next component
         console.warn(
           `[mealCompositionEngine] No foods found for component "${component.name}" — skipping`
         );
@@ -654,7 +647,7 @@ async function selectMealFromTemplates({
 }
 
 // ─── Insert or fetch meal ─────────────────────────────────────────────────────
-// FIX BUG-MAIN: meals.content_hash has NO UNIQUE index in the DB, so
+// Select-first-then-insert strategy for public.meals (avoids ON CONFLICT errors).
 // .upsert(..., { onConflict: 'content_hash' }) throws a Postgres error:
 //   "there is no unique or exclusion constraint matching the ON CONFLICT spec"
 // That error was silently caught → null returned → all 21 meal inserts failed
@@ -818,7 +811,6 @@ async function insertMeal(mealData) {
 }
 
 // ─── Build meal directly from foods (bypass templates) ────────────────────────
-// FIX-MAIN: When meal_templates are empty or missing, generate meals directly 
 // from the foods database using category-based combinations.
 
 async function buildMealFromFoods({
@@ -951,7 +943,6 @@ async function buildMealFromFoods({
 }
 
 // ─── Main entry point for orchestrator ───────────────────────────────────────
-// FIX-MAIN: Try templates first, then fall back to direct food-based generation.
 
 const DIET_RANK_MAP = { vegan: 0, veg: 1, 'non-veg': 2 };
 

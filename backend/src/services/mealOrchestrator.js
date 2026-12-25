@@ -299,7 +299,6 @@ function evaluateDailyWarnings(planItems = [], foodsById = new Map(), constraint
 // ─── fetchUserContext ─────────────────────────────────────────────────────────
 
 /**
- * FIX BUG-1: The original code queried ONLY user_profiles for diet_style,
  * cuisine and meal_frequency, but those columns live in user_preferences.
  * This function fetches both tables and merges them.
  */
@@ -348,7 +347,6 @@ async function fetchUserContext(userId) {
 // ─── generateMealPlan ─────────────────────────────────────────────────────────
 
 /**
- * FIX BUG-4: The original implementation pushed ALL 7×N slots into a flat
  * Promise.all(), causing every slot to run concurrently and race over the shared
  * diversityTracker. The tracker was read and mutated simultaneously, so diversity
  * enforcement was completely broken.
@@ -440,7 +438,7 @@ async function generateMealPlan(userId) {
     supabase
       .from('foods')
       .select(
-        'food_id, name, category, diet_style, cuisine, calories, protein_g, carbs_g, fat_g, saturated_fat_g, fiber_g, sugar_g, added_sugar_g, sodium_mg, potassium_mg, cholesterol_mg, glycemic_index, allergens, food_tags'
+        'food_id, fdc_id, name, category, diet_style, cuisine, calories, protein_g, carbs_g, fat_g, saturated_fat_g, fiber_g, sugar_g, added_sugar_g, sodium_mg, potassium_mg, cholesterol_mg, glycemic_index, allergens, food_tags'
       ),
   ]);
 
@@ -577,7 +575,6 @@ async function generateMealPlan(userId) {
     console.warn('[orchestrator] async insight generation failed:', err.message);
   });
 
-  // FIX BUG-3: Wrap generation log in try/catch — table may not exist yet
   try {
     await supabase.from('meal_generation_logs').insert({
       user_id: userId,

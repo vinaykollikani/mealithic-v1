@@ -1,11 +1,9 @@
 // backend/src/app.js — FIXED
 //
-// BUG-9 FIXED: CORS was hard-coded to 'http://localhost:3000'. Any request from
 //              a different port (e.g. 3001 during tests) or a deployed frontend
 //              was rejected with a CORS error. Now reads FRONTEND_URL from env
 //              and falls back to localhost:3000.
 //
-// BUG-10 FIXED: Global error handler was not sending { success: false } format,
 //               breaking the frontend handle() function which expected that shape.
 
 'use strict';
@@ -30,7 +28,6 @@ const { generalLimiter } = require('./middleware/rateLimiter');
 
 const app = express();
 
-// FIX BUG-9: Allow multiple origins; read from env for deploy flexibility
 const allowedOrigins = [
   process.env.FRONTEND_URL || 'http://localhost:3000',
   'http://127.0.0.1:3000',
@@ -87,7 +84,6 @@ app.use((req, res) =>
   })
 );
 
-// FIX BUG-10: Global error handler now returns { success: false } shape
 // so frontend handle() can parse it correctly instead of crashing.
 // eslint-disable-next-line no-unused-vars
 app.use((err, _req, res, _next) => {
